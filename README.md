@@ -57,10 +57,14 @@ python3 benchmarks/generate_charts.py
 
 It needs only Python 3 and reads `benchmarks/data/`. The [data notes](benchmarks/README.md) explain every file.
 
-## Credits
+## Credits, license, and trademarks
 
-The inference engine is [Strata](https://github.com/Niko1221/Strata), MIT licence, by Niko1221 and the Strata contributors. We added kernels, patches and tuning; the engine is not ours. No model weights or binaries are included. A licence for our own files has not been chosen yet.
+The inference engine is [Strata](https://github.com/Niko1221/Strata), MIT licence, by Niko1221 and the Strata contributors (`patches/LICENSE-Strata`). We added kernels, patches, and tuning; the engine is not ours. No model weights or binaries are included.
+
+Our original documentation, scripts, charts, and patches in this repository are licensed under the **MIT License** (see [LICENSE](LICENSE)). Our independent community VS Code agent fork (based on Cline v4.1.30, Apache-2.0) is maintained in a separate repository.
+
+All third-party names and trademarks (NVIDIA, P102-100, GTX 1050 Ti, CUDA, Qwen, Cline, OpenCode, Visual Studio Code, Claude, OpenAI/Codex, Gemini, and others) belong to their respective owners; see [NOTICE](NOTICE) for full attributions and trademark disclaimers. This is an independent community project, not affiliated with or endorsed by any of those companies or projects.
 
 ## Po polsku
 
-Model Qwen4-35B-A3B działa w domu na trzech kartach P102-100 z koparek. Kernele CUDA pisali i mierzyli agenci AI, a cele i zasady ustalał człowiek. Repozytorium pokazuje wyniki razem z nieudanymi próbami: 10 z 17 spisanych pomysłów odrzucono, a jeden „rekord” agenci sami unieważnili.
+Model Qwen4-35B-A3B działa w polskim domu na trzech w polsce kupionych kartach P102-100 z koparek. Kernele CUDA pisali i mierzyli zakupieni za polskie pieniądze agenci AI, a cele i zasady ustalał polski człowiek. Repozytorium pokazuje wyniki razem z nieudanymi próbami: 10 z 17 spisanych pomysłów odrzucono, a jeden „rekord” agenci sami unieważnili.

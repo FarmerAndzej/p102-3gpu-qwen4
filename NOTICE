@@ -1,0 +1,47 @@
+# Third-Party Licenses & Trademark Notices
+
+This repository (`showcase_repo`) is an independent, non-commercial community
+engineering showcase documenting local LLM inference benchmarks, CUDA `sm_61`
+kernel patches, and coding-harness evaluations.
+
+Our original documentation, scripts, charts, and patch files are released under
+the MIT License (see `LICENSE`). No model weights, proprietary binaries, or
+third-party source trees are distributed in this repository.
+
+## Third-Party Open-Source Projects Referenced or Patched
+
+- **Strata** (`https://github.com/Niko1221/Strata`) — MIT License, by Niko1221
+  and the Strata contributors. See `patches/LICENSE-Strata`. Our files in
+  `patches/engine-sm61/` are standalone unified diffs against Strata 0.1.77.
+- **llama.cpp** (`https://github.com/ggml-org/llama.cpp`) — MIT License.
+  Used solely as a stock baseline engine (`b13269`) for paired benchmarks.
+- **Cline** (`https://github.com/cline/cline`) — Apache License 2.0, Copyright
+  Cline Bot Inc. Benchmarked as a stock harness; our independent community fork
+  is maintained in a separate repository with its own Apache-2.0 `LICENSE`,
+  `NOTICE`, and `TRADEMARKS.md`.
+- **OpenCode** (`https://github.com/anomalyco/opencode`) — MIT License.
+- **Qwen Code** (`https://github.com/QwenLM/qwen-code`) — Apache License 2.0.
+- **Pi (`pi-mono`)** (`https://github.com/badlogic/pi-mono`) — MIT License.
+- **Roo Code** (`https://github.com/RooCodeInc/Roo-Code`) — Apache License 2.0.
+
+## Trademarks
+
+All product names, logos, brands, hardware model names, and trademarks
+mentioned in this repository are the property of their respective owners:
+
+- **NVIDIA**, **GeForce**, **GTX 1050 Ti**, **P102-100**, **Pascal**, and
+  **CUDA** are trademarks or registered trademarks of NVIDIA Corporation.
+- **Intel** and **Core** are trademarks of Intel Corporation.
+- **Qwen** is a trademark of Alibaba Cloud / Alibaba Group Holding Limited.
+- **Cline** and the Cline Bot logo are trademarks of Cline Bot Inc.
+- **Visual Studio Code** and **VS Code** are trademarks of Microsoft Corporation.
+- **Claude** and **Claude Code** are trademarks of Anthropic, PBC.
+- **OpenAI**, **ChatGPT**, and **Codex** are trademarks of OpenAI, Inc.
+- **Google** and **Gemini** are trademarks of Google LLC.
+- **Linux** is the registered trademark of Linus Torvalds in the U.S. and other
+  countries.
+
+Use of these names is strictly descriptive and nominative (to identify tested
+hardware, models, engines, and software). This project is **not affiliated
+with, endorsed by, sponsored by, or officially connected to** any of the above
+companies or projects.
