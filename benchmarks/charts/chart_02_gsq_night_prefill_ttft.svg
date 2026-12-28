@@ -1,0 +1,86 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 659" width="1000" height="659" role="img" aria-label="One night of prompt-reading work, 20 December">
+<style>
+svg{--bg:#fff;--ink:#191919;--ink2:#666;--grid:#e7e7e7;--axis:#c2c2c2;--c1:#257de0;--c2:#f47230;--c3:#00b894;--c4:#f2a600;--c5:#ee7fac;--c6:#008a17;--soft:#9dc8f7;--good:#0aac23;--mute:#c2c2c2}
+@media(prefers-color-scheme:dark){svg{--bg:#191919;--ink:#efefef;--ink2:#9c9c9c;--grid:#303030;--axis:#474747;--c1:#338ced;--c2:#e76624;--c3:#00a888;--c4:#d28e05;--c5:#e24d8b;--c6:#0aac23;--soft:#1757ac;--mute:#5a5a5a}}
+text{font-family:system-ui,-apple-system,"Segoe UI",Roboto,"DejaVu Sans",sans-serif;fill:var(--ink);font-size:13px}
+.h{font-size:21px;font-weight:650}.s,.n,.t{fill:var(--ink2)}.s{font-size:13px}.n{font-size:12px}.t{font-size:11px}
+.p{font-size:15px;font-weight:600}.v{font-weight:600}.g{stroke:var(--grid)}.a{stroke:var(--axis)}
+</style>
+<rect width="1000" height="659" style="fill:var(--bg)"/>
+<text x="28.0" y="40.0" class="h" text-anchor="start">One night of prompt-reading work, 20 December</text>
+<text x="28.0" y="60.0" class="s" text-anchor="start">Qwen4-35B-A3B GSQ (IQ3_XXS) on 3x P102-100, greedy.</text>
+<text x="28.0" y="106.0" class="p" text-anchor="start">Prompt reading speed, 8K-token prompt</text>
+<text x="28.0" y="124.0" class="n" text-anchor="start">Median tokens per second, higher is better. Step 1 undid a setting of our own that hurt on these cards</text>
+<line x1="330.0" y1="136.0" x2="330.0" y2="256.0" class="a"/>
+<text x="330.0" y="271.0" class="t" text-anchor="middle">0</text>
+<line x1="410.0" y1="136.0" x2="410.0" y2="256.0" class="g"/>
+<text x="410.0" y="271.0" class="t" text-anchor="middle">400</text>
+<line x1="490.0" y1="136.0" x2="490.0" y2="256.0" class="g"/>
+<text x="490.0" y="271.0" class="t" text-anchor="middle">800</text>
+<line x1="570.0" y1="136.0" x2="570.0" y2="256.0" class="g"/>
+<text x="570.0" y="271.0" class="t" text-anchor="middle">1200</text>
+<line x1="650.0" y1="136.0" x2="650.0" y2="256.0" class="g"/>
+<text x="650.0" y="271.0" class="t" text-anchor="middle">1600 tok/s</text>
+<text x="320.0" y="155.0" class="" text-anchor="end">Start of the night (E025)</text>
+<path d="M330.0 142.0h79.4q4.0 0 4.0 4.0v10.0q0 4.0 -4.0 4.0h-79.4z" style="fill:var(--soft)"><title>Start of the night (E025): 417 tok/s</title></path>
+<text x="420.4" y="155.0" class="v" text-anchor="start">417</text>
+<text x="720.0" y="155.0" class="n" text-anchor="start">n=2</text>
+<text x="320.0" y="185.0" class="" text-anchor="end">1. Layer-major mode off (E026)</text>
+<path d="M330.0 172.0h141.7q4.0 0 4.0 4.0v10.0q0 4.0 -4.0 4.0h-141.7z" style="fill:var(--c1)"><title>1. Layer-major mode off (E026): 728 tok/s</title></path>
+<text x="482.6" y="185.0" class="v" text-anchor="start">728</text>
+<text x="720.0" y="185.0" class="n" text-anchor="start">x1.75 · n=2</text>
+<text x="320.0" y="215.0" class="" text-anchor="end">2. New int8 prompt kernels (E059)</text>
+<path d="M330.0 202.0h263.6q4.0 0 4.0 4.0v10.0q0 4.0 -4.0 4.0h-263.6z" style="fill:var(--c1)"><title>2. New int8 prompt kernels (E059): 1 338 tok/s</title></path>
+<text x="604.6" y="215.0" class="v" text-anchor="start">1 338</text>
+<text x="720.0" y="215.0" class="n" text-anchor="start">x1.84 · n=2</text>
+<text x="320.0" y="245.0" class="" text-anchor="end">3. New split, 768-token chunks (E069)</text>
+<path d="M330.0 232.0h298.3q4.0 0 4.0 4.0v10.0q0 4.0 -4.0 4.0h-298.3z" style="fill:var(--c1)"><title>3. New split, 768-token chunks (E069): 1 512 tok/s</title></path>
+<text x="639.3" y="245.0" class="v" text-anchor="start">1 512</text>
+<text x="720.0" y="245.0" class="n" text-anchor="start">x1.13 · n=2</text>
+<text x="28.0" y="288.0" class="s" text-anchor="start">All steps together: x3.6. Without step 1, which only removed our own handicap: x2.1.</text>
+<text x="28.0" y="322.0" class="p" text-anchor="start">Time to first token, before (E000) and after (E075)</text>
+<text x="28.0" y="340.0" class="n" text-anchor="start">Median seconds, lower is better, n=3 per bar, full suite</text>
+<line x1="330.0" y1="352.0" x2="330.0" y2="592.0" class="a"/>
+<text x="330.0" y="607.0" class="t" text-anchor="middle">0</text>
+<line x1="410.0" y1="352.0" x2="410.0" y2="592.0" class="g"/>
+<text x="410.0" y="607.0" class="t" text-anchor="middle">10</text>
+<line x1="490.0" y1="352.0" x2="490.0" y2="592.0" class="g"/>
+<text x="490.0" y="607.0" class="t" text-anchor="middle">20</text>
+<line x1="570.0" y1="352.0" x2="570.0" y2="592.0" class="g"/>
+<text x="570.0" y="607.0" class="t" text-anchor="middle">30</text>
+<line x1="650.0" y1="352.0" x2="650.0" y2="592.0" class="g"/>
+<text x="650.0" y="607.0" class="t" text-anchor="middle">40 s</text>
+<text x="320.0" y="371.0" class="" text-anchor="end">655 tokens, E000</text>
+<path d="M330.0 358.0h17.1q4.0 0 4.0 4.0v10.0q0 4.0 -4.0 4.0h-17.1z" style="fill:var(--soft)"><title>655 tokens, E000: 2.6 s</title></path>
+<text x="358.1" y="371.0" class="v" text-anchor="start">2.6</text>
+<text x="720.0" y="371.0" class="n" text-anchor="start"></text>
+<text x="320.0" y="401.0" class="" text-anchor="end">655 tokens, E075</text>
+<path d="M330.0 388.0h5.2q4.0 0 4.0 4.0v10.0q0 4.0 -4.0 4.0h-5.2z" style="fill:var(--c1)"><title>655 tokens, E075: 1.1 s</title></path>
+<text x="346.2" y="401.0" class="v" text-anchor="start">1.1</text>
+<text x="720.0" y="401.0" class="n" text-anchor="start">-56%</text>
+<text x="320.0" y="431.0" class="" text-anchor="end">2 132 tokens, E000</text>
+<path d="M330.0 418.0h55.3q4.0 0 4.0 4.0v10.0q0 4.0 -4.0 4.0h-55.3z" style="fill:var(--soft)"><title>2 132 tokens, E000: 7.4 s</title></path>
+<text x="396.3" y="431.0" class="v" text-anchor="start">7.4</text>
+<text x="720.0" y="431.0" class="n" text-anchor="start"></text>
+<text x="320.0" y="461.0" class="" text-anchor="end">2 132 tokens, E075</text>
+<path d="M330.0 448.0h12.2q4.0 0 4.0 4.0v10.0q0 4.0 -4.0 4.0h-12.2z" style="fill:var(--c1)"><title>2 132 tokens, E075: 2.0 s</title></path>
+<text x="353.2" y="461.0" class="v" text-anchor="start">2.0</text>
+<text x="720.0" y="461.0" class="n" text-anchor="start">-73%</text>
+<text x="320.0" y="491.0" class="" text-anchor="end">8 304 tokens, E000</text>
+<path d="M330.0 478.0h157.5q4.0 0 4.0 4.0v10.0q0 4.0 -4.0 4.0h-157.5z" style="fill:var(--soft)"><title>8 304 tokens, E000: 20.2 s</title></path>
+<text x="498.5" y="491.0" class="v" text-anchor="start">20.2</text>
+<text x="720.0" y="491.0" class="n" text-anchor="start"></text>
+<text x="320.0" y="521.0" class="" text-anchor="end">8 304 tokens, E075</text>
+<path d="M330.0 508.0h40.9q4.0 0 4.0 4.0v10.0q0 4.0 -4.0 4.0h-40.9z" style="fill:var(--c1)"><title>8 304 tokens, E075: 5.6 s</title></path>
+<text x="381.9" y="521.0" class="v" text-anchor="start">5.6</text>
+<text x="720.0" y="521.0" class="n" text-anchor="start">-72%</text>
+<text x="320.0" y="551.0" class="" text-anchor="end">17 391 tokens, E000</text>
+<path d="M330.0 538.0h278.7q4.0 0 4.0 4.0v10.0q0 4.0 -4.0 4.0h-278.7z" style="fill:var(--soft)"><title>17 391 tokens, E000: 35.3 s</title></path>
+<text x="619.7" y="551.0" class="v" text-anchor="start">35.3</text>
+<text x="720.0" y="551.0" class="n" text-anchor="start"></text>
+<text x="320.0" y="581.0" class="" text-anchor="end">17 391 tokens, E075</text>
+<path d="M330.0 568.0h83.5q4.0 0 4.0 4.0v10.0q0 4.0 -4.0 4.0h-83.5z" style="fill:var(--c1)"><title>17 391 tokens, E075: 10.9 s</title></path>
+<text x="424.5" y="581.0" class="v" text-anchor="start">10.9</text>
+<text x="720.0" y="581.0" class="n" text-anchor="start">-69%</text>
+<text x="28.0" y="636.0" class="t" text-anchor="start">Source: experiments.jsonl, tests C (first panel) and A to D (second panel).</text>
+</svg>

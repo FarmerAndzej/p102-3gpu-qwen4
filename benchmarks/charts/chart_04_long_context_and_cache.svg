@@ -1,0 +1,148 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 921" width="1000" height="921" role="img" aria-label="Long prompts: 37K, 77K and 153K tokens">
+<style>
+svg{--bg:#fff;--ink:#191919;--ink2:#666;--grid:#e7e7e7;--axis:#c2c2c2;--c1:#257de0;--c2:#f47230;--c3:#00b894;--c4:#f2a600;--c5:#ee7fac;--c6:#008a17;--soft:#9dc8f7;--good:#0aac23;--mute:#c2c2c2}
+@media(prefers-color-scheme:dark){svg{--bg:#191919;--ink:#efefef;--ink2:#9c9c9c;--grid:#303030;--axis:#474747;--c1:#338ced;--c2:#e76624;--c3:#00a888;--c4:#d28e05;--c5:#e24d8b;--c6:#0aac23;--soft:#1757ac;--mute:#5a5a5a}}
+text{font-family:system-ui,-apple-system,"Segoe UI",Roboto,"DejaVu Sans",sans-serif;fill:var(--ink);font-size:13px}
+.h{font-size:21px;font-weight:650}.s,.n,.t{fill:var(--ink2)}.s{font-size:13px}.n{font-size:12px}.t{font-size:11px}
+.p{font-size:15px;font-weight:600}.v{font-weight:600}.g{stroke:var(--grid)}.a{stroke:var(--axis)}
+</style>
+<rect width="1000" height="921" style="fill:var(--bg)"/>
+<text x="28.0" y="40.0" class="h" text-anchor="start">Long prompts: 37K, 77K and 153K tokens</text>
+<text x="28.0" y="60.0" class="s" text-anchor="start">Q5_K_S on 3x P102-100, greedy. Every point is a single run (n=1): read trends, not small gaps.</text>
+<text x="28.0" y="96.0" class="p" text-anchor="start">Original weights: decode, tok/s</text>
+<line x1="58.0" y1="280.0" x2="440.0" y2="280.0" class="a"/>
+<text x="52.0" y="284.0" class="t" text-anchor="end">60</text>
+<line x1="58.0" y1="246.0" x2="440.0" y2="246.0" class="g"/>
+<text x="52.0" y="250.0" class="t" text-anchor="end">70</text>
+<line x1="58.0" y1="212.0" x2="440.0" y2="212.0" class="g"/>
+<text x="52.0" y="216.0" class="t" text-anchor="end">80</text>
+<line x1="58.0" y1="178.0" x2="440.0" y2="178.0" class="g"/>
+<text x="52.0" y="182.0" class="t" text-anchor="end">90</text>
+<line x1="58.0" y1="144.0" x2="440.0" y2="144.0" class="g"/>
+<text x="52.0" y="148.0" class="t" text-anchor="end">100</text>
+<line x1="58.0" y1="110.0" x2="440.0" y2="110.0" class="g"/>
+<text x="52.0" y="114.0" class="t" text-anchor="end">110</text>
+<text x="68.0" y="296.0" class="t" text-anchor="middle">37K</text>
+<text x="239.0" y="296.0" class="t" text-anchor="middle">77K</text>
+<text x="410.0" y="296.0" class="t" text-anchor="middle">153K</text>
+<polyline points="68.0,188.1 239.0,205.4 410.0,216.7" style="fill:none;stroke:var(--c1);stroke-width:2"/>
+<circle cx="68.0" cy="188.1" r="4.5" style="fill:var(--c1);stroke:var(--bg);stroke-width:2"><title>E140 all KV cells in VRAM, L32: 87.03</title></circle>
+<circle cx="239.0" cy="205.4" r="4.5" style="fill:var(--c1);stroke:var(--bg);stroke-width:2"><title>E140 all KV cells in VRAM, L64: 81.95</title></circle>
+<circle cx="410.0" cy="216.7" r="4.5" style="fill:var(--c1);stroke:var(--bg);stroke-width:2"><title>E140 all KV cells in VRAM, L128: 78.62</title></circle>
+<polyline points="68.0,184.5 239.0,205.4 410.0,239.3" style="fill:none;stroke:var(--c2);stroke-width:2"/>
+<circle cx="68.0" cy="184.5" r="4.5" style="fill:var(--c2);stroke:var(--bg);stroke-width:2"><title>E152 older KV cells in RAM, L32: 88.1</title></circle>
+<circle cx="239.0" cy="205.4" r="4.5" style="fill:var(--c2);stroke:var(--bg);stroke-width:2"><title>E152 older KV cells in RAM, L64: 81.95</title></circle>
+<circle cx="410.0" cy="239.3" r="4.5" style="fill:var(--c2);stroke:var(--bg);stroke-width:2"><title>E152 older KV cells in RAM, L128: 71.97</title></circle>
+<text x="28.0" y="340.0" class="p" text-anchor="start">Original weights: prompt reading, tok/s</text>
+<line x1="58.0" y1="524.0" x2="440.0" y2="524.0" class="a"/>
+<text x="52.0" y="528.0" class="t" text-anchor="end">400</text>
+<line x1="58.0" y1="467.3" x2="440.0" y2="467.3" class="g"/>
+<text x="52.0" y="471.3" class="t" text-anchor="end">500</text>
+<line x1="58.0" y1="410.7" x2="440.0" y2="410.7" class="g"/>
+<text x="52.0" y="414.7" class="t" text-anchor="end">600</text>
+<line x1="58.0" y1="354.0" x2="440.0" y2="354.0" class="g"/>
+<text x="52.0" y="358.0" class="t" text-anchor="end">700</text>
+<text x="68.0" y="540.0" class="t" text-anchor="middle">37K</text>
+<text x="239.0" y="540.0" class="t" text-anchor="middle">77K</text>
+<text x="410.0" y="540.0" class="t" text-anchor="middle">153K</text>
+<polyline points="68.0,468.0 239.0,468.4 410.0,476.1" style="fill:none;stroke:var(--c1);stroke-width:2"/>
+<circle cx="68.0" cy="468.0" r="4.5" style="fill:var(--c1);stroke:var(--bg);stroke-width:2"><title>E140 all KV cells in VRAM, L32: 498.8</title></circle>
+<circle cx="239.0" cy="468.4" r="4.5" style="fill:var(--c1);stroke:var(--bg);stroke-width:2"><title>E140 all KV cells in VRAM, L64: 498.2</title></circle>
+<circle cx="410.0" cy="476.1" r="4.5" style="fill:var(--c1);stroke:var(--bg);stroke-width:2"><title>E140 all KV cells in VRAM, L128: 484.5</title></circle>
+<polyline points="68.0,385.4 239.0,406.4 410.0,457.0" style="fill:none;stroke:var(--c2);stroke-width:2"/>
+<circle cx="68.0" cy="385.4" r="4.5" style="fill:var(--c2);stroke:var(--bg);stroke-width:2"><title>E152 older KV cells in RAM, L32: 644.6</title></circle>
+<circle cx="239.0" cy="406.4" r="4.5" style="fill:var(--c2);stroke:var(--bg);stroke-width:2"><title>E152 older KV cells in RAM, L64: 607.6</title></circle>
+<circle cx="410.0" cy="457.0" r="4.5" style="fill:var(--c2);stroke:var(--bg);stroke-width:2"><title>E152 older KV cells in RAM, L128: 518.3</title></circle>
+<rect x="28.0" y="555.0" width="10.0" height="10.0" style="fill:var(--c1)"><title></title></rect>
+<text x="43.0" y="564.0" class="n" text-anchor="start">E140 all KV cells in VRAM</text>
+<rect x="226.0" y="555.0" width="10.0" height="10.0" style="fill:var(--c2)"><title></title></rect>
+<text x="241.0" y="564.0" class="n" text-anchor="start">E152 older KV cells in RAM</text>
+<text x="530.0" y="96.0" class="p" text-anchor="start">Production weights: decode, tok/s</text>
+<line x1="560.0" y1="280.0" x2="942.0" y2="280.0" class="a"/>
+<text x="554.0" y="284.0" class="t" text-anchor="end">60</text>
+<line x1="560.0" y1="246.0" x2="942.0" y2="246.0" class="g"/>
+<text x="554.0" y="250.0" class="t" text-anchor="end">70</text>
+<line x1="560.0" y1="212.0" x2="942.0" y2="212.0" class="g"/>
+<text x="554.0" y="216.0" class="t" text-anchor="end">80</text>
+<line x1="560.0" y1="178.0" x2="942.0" y2="178.0" class="g"/>
+<text x="554.0" y="182.0" class="t" text-anchor="end">90</text>
+<line x1="560.0" y1="144.0" x2="942.0" y2="144.0" class="g"/>
+<text x="554.0" y="148.0" class="t" text-anchor="end">100</text>
+<line x1="560.0" y1="110.0" x2="942.0" y2="110.0" class="g"/>
+<text x="554.0" y="114.0" class="t" text-anchor="end">110</text>
+<text x="570.0" y="296.0" class="t" text-anchor="middle">37K</text>
+<text x="741.0" y="296.0" class="t" text-anchor="middle">77K</text>
+<text x="912.0" y="296.0" class="t" text-anchor="middle">153K</text>
+<polyline points="570.0,153.7 741.0,194.4 912.0,215.6" style="fill:none;stroke:var(--c1);stroke-width:2"/>
+<circle cx="570.0" cy="153.7" r="4.5" style="fill:var(--c1);stroke:var(--bg);stroke-width:2"><title>E311 paired rows, L32: 97.15</title></circle>
+<circle cx="741.0" cy="194.4" r="4.5" style="fill:var(--c1);stroke:var(--bg);stroke-width:2"><title>E311 paired rows, L64: 85.17</title></circle>
+<circle cx="912.0" cy="215.6" r="4.5" style="fill:var(--c1);stroke:var(--bg);stroke-width:2"><title>E311 paired rows, L128: 78.93</title></circle>
+<polyline points="570.0,124.9 741.0,171.2 912.0,206.9" style="fill:none;stroke:var(--c2);stroke-width:2"/>
+<circle cx="570.0" cy="124.9" r="4.5" style="fill:var(--c2);stroke:var(--bg);stroke-width:2"><title>E376 COMBO2, L32: 105.62</title></circle>
+<circle cx="741.0" cy="171.2" r="4.5" style="fill:var(--c2);stroke:var(--bg);stroke-width:2"><title>E376 COMBO2, L64: 92.01</title></circle>
+<circle cx="912.0" cy="206.9" r="4.5" style="fill:var(--c2);stroke:var(--bg);stroke-width:2"><title>E376 COMBO2, L128: 81.5</title></circle>
+<polyline points="570.0,148.1 741.0,175.7 912.0,190.0" style="fill:none;stroke:var(--c3);stroke-width:2"/>
+<circle cx="570.0" cy="148.1" r="4.5" style="fill:var(--c3);stroke:var(--bg);stroke-width:2"><title>E388 COMBO3, L32: 98.8</title></circle>
+<circle cx="741.0" cy="175.7" r="4.5" style="fill:var(--c3);stroke:var(--bg);stroke-width:2"><title>E388 COMBO3, L64: 90.68</title></circle>
+<circle cx="912.0" cy="190.0" r="4.5" style="fill:var(--c3);stroke:var(--bg);stroke-width:2"><title>E388 COMBO3, L128: 86.47</title></circle>
+<text x="530.0" y="340.0" class="p" text-anchor="start">Production weights: prompt reading, tok/s</text>
+<line x1="560.0" y1="524.0" x2="942.0" y2="524.0" class="a"/>
+<text x="554.0" y="528.0" class="t" text-anchor="end">400</text>
+<line x1="560.0" y1="467.3" x2="942.0" y2="467.3" class="g"/>
+<text x="554.0" y="471.3" class="t" text-anchor="end">500</text>
+<line x1="560.0" y1="410.7" x2="942.0" y2="410.7" class="g"/>
+<text x="554.0" y="414.7" class="t" text-anchor="end">600</text>
+<line x1="560.0" y1="354.0" x2="942.0" y2="354.0" class="g"/>
+<text x="554.0" y="358.0" class="t" text-anchor="end">700</text>
+<text x="570.0" y="540.0" class="t" text-anchor="middle">37K</text>
+<text x="741.0" y="540.0" class="t" text-anchor="middle">77K</text>
+<text x="912.0" y="540.0" class="t" text-anchor="middle">153K</text>
+<polyline points="570.0,371.0 741.0,396.5 912.0,447.3" style="fill:none;stroke:var(--c1);stroke-width:2"/>
+<circle cx="570.0" cy="371.0" r="4.5" style="fill:var(--c1);stroke:var(--bg);stroke-width:2"><title>E311 paired rows, L32: 670.0</title></circle>
+<circle cx="741.0" cy="396.5" r="4.5" style="fill:var(--c1);stroke:var(--bg);stroke-width:2"><title>E311 paired rows, L64: 625.0</title></circle>
+<circle cx="912.0" cy="447.3" r="4.5" style="fill:var(--c1);stroke:var(--bg);stroke-width:2"><title>E311 paired rows, L128: 535.3</title></circle>
+<polyline points="570.0,390.3 741.0,406.0 912.0,451.0" style="fill:none;stroke:var(--c2);stroke-width:2"/>
+<circle cx="570.0" cy="390.3" r="4.5" style="fill:var(--c2);stroke:var(--bg);stroke-width:2"><title>E376 COMBO2, L32: 636.0</title></circle>
+<circle cx="741.0" cy="406.0" r="4.5" style="fill:var(--c2);stroke:var(--bg);stroke-width:2"><title>E376 COMBO2, L64: 608.2</title></circle>
+<circle cx="912.0" cy="451.0" r="4.5" style="fill:var(--c2);stroke:var(--bg);stroke-width:2"><title>E376 COMBO2, L128: 528.8</title></circle>
+<polyline points="570.0,368.1 741.0,395.5 912.0,447.6" style="fill:none;stroke:var(--c3);stroke-width:2"/>
+<circle cx="570.0" cy="368.1" r="4.5" style="fill:var(--c3);stroke:var(--bg);stroke-width:2"><title>E388 COMBO3, L32: 675.2</title></circle>
+<circle cx="741.0" cy="395.5" r="4.5" style="fill:var(--c3);stroke:var(--bg);stroke-width:2"><title>E388 COMBO3, L64: 626.7</title></circle>
+<circle cx="912.0" cy="447.6" r="4.5" style="fill:var(--c3);stroke:var(--bg);stroke-width:2"><title>E388 COMBO3, L128: 534.9</title></circle>
+<rect x="530.0" y="555.0" width="10.0" height="10.0" style="fill:var(--c1)"><title></title></rect>
+<text x="545.0" y="564.0" class="n" text-anchor="start">E311 paired rows</text>
+<rect x="668.6" y="555.0" width="10.0" height="10.0" style="fill:var(--c2)"><title></title></rect>
+<text x="683.6" y="564.0" class="n" text-anchor="start">E376 COMBO2</text>
+<rect x="774.2" y="555.0" width="10.0" height="10.0" style="fill:var(--c3)"><title></title></rect>
+<text x="789.2" y="564.0" class="n" text-anchor="start">E388 COMBO3</text>
+<text x="28.0" y="586.0" class="t" text-anchor="start">Vertical axes do not start at zero.</text>
+<text x="28.0" y="624.0" class="p" text-anchor="start">Exact values</text>
+<text x="28.0" y="642.0" class="n" text-anchor="start">Decode / prompt reading in tok/s, with the draft acceptance of that run in brackets</text>
+<text x="28.0" y="684.0" class="" text-anchor="start">E140 all KV cells in VRAM</text>
+<text x="330.0" y="684.0" class="" text-anchor="start">87.0 / 499  (0.68)</text>
+<text x="550.0" y="684.0" class="" text-anchor="start">82.0 / 498  (0.69)</text>
+<text x="770.0" y="684.0" class="" text-anchor="start">78.6 / 484  (0.64)</text>
+<text x="28.0" y="704.0" class="" text-anchor="start">E152 older KV cells in RAM</text>
+<text x="330.0" y="704.0" class="" text-anchor="start">88.1 / 645  (0.70)</text>
+<text x="550.0" y="704.0" class="" text-anchor="start">82.0 / 608  (0.71)</text>
+<text x="770.0" y="704.0" class="" text-anchor="start">72.0 / 518  (0.61)</text>
+<text x="28.0" y="724.0" class="" text-anchor="start">E311 paired rows</text>
+<text x="330.0" y="724.0" class="" text-anchor="start">97.2 / 670  (0.67)</text>
+<text x="550.0" y="724.0" class="" text-anchor="start">85.2 / 625  (0.64)</text>
+<text x="770.0" y="724.0" class="" text-anchor="start">78.9 / 535  (0.67)</text>
+<text x="28.0" y="744.0" class="" text-anchor="start">E376 COMBO2</text>
+<text x="330.0" y="744.0" class="" text-anchor="start">105.6 / 636  (0.75)</text>
+<text x="550.0" y="744.0" class="" text-anchor="start">92.0 / 608  (0.71)</text>
+<text x="770.0" y="744.0" class="" text-anchor="start">81.5 / 529  (0.65)</text>
+<text x="28.0" y="764.0" class="" text-anchor="start">E388 COMBO3</text>
+<text x="330.0" y="764.0" class="" text-anchor="start">98.8 / 675  (0.73)</text>
+<text x="550.0" y="764.0" class="" text-anchor="start">90.7 / 627  (0.71)</text>
+<text x="770.0" y="764.0" class="" text-anchor="start">86.5 / 535  (0.73)</text>
+<text x="330.0" y="662.0" class="n" text-anchor="start">37K</text>
+<text x="550.0" y="662.0" class="n" text-anchor="start">77K</text>
+<text x="770.0" y="662.0" class="n" text-anchor="start">153K</text>
+<text x="28.0" y="814.0" class="p" text-anchor="start">Returning to a conversation after a side task</text>
+<text x="28.0" y="832.0" class="n" text-anchor="start">Seconds to read the prompt again, lower is better</text>
+<text x="28.0" y="862.0" class="n" text-anchor="start">Not measured yet. This panel fills in from data/conv_cache_test.json.</text>
+<text x="28.0" y="898.0" class="t" text-anchor="start">Source: experiments.jsonl, suite long, tests L32, L64 and L128 (37 351, 76 505 and 152 604 tokens); conv_cache_test.json.</text>
+</svg>

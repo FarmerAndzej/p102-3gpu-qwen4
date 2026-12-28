@@ -1,0 +1,79 @@
+{
+ "note": "Values that are not in experiments.jsonl, copied from the project's own reports. Each entry names its source.",
+ "mtp_step_ms": {
+  "source": "RAPORT_COMBO3_Q5.html, profiler runs E386 and E390",
+  "parts": [
+   "draft head",
+   "hc-read (3x)",
+   "experts",
+   "attention",
+   "q + norm + rope",
+   "other"
+  ],
+  "before": {
+   "label": "E386, without the new kernel",
+   "values": [
+    0.272,
+    0.112,
+    0.112,
+    0.048,
+    0.041,
+    0.144
+   ],
+   "total": 0.729
+  },
+  "after": {
+   "label": "E390, with the new kernel",
+   "values": [
+    0.202,
+    0.114,
+    0.11,
+    0.051,
+    0.033,
+    0.141
+   ],
+   "total": 0.651
+  }
+ },
+ "draft_ms_per_window": {
+  "source": "RAPORT_COMBO3_Q5.html, production sampling, decode suite",
+  "rows": [
+   [
+    "E285",
+    "before the draft-head work",
+    2.33
+   ],
+   [
+    "E389",
+    "COMBO3",
+    1.63
+   ]
+  ]
+ },
+ "ideas": {
+  "source": "AGENT_COMMUNICATION/RECOMMENDATIONS.md, CL-001 to CL-017",
+  "confirmed": [
+   "CL-003",
+   "CL-009",
+   "CL-013"
+  ],
+  "rejected": [
+   "CL-001",
+   "CL-004",
+   "CL-005",
+   "CL-006",
+   "CL-007",
+   "CL-008",
+   "CL-014",
+   "CL-015",
+   "CL-016",
+   "CL-017"
+  ],
+  "open": [
+   "CL-002",
+   "CL-010",
+   "CL-011",
+   "CL-012"
+  ]
+ }
+}

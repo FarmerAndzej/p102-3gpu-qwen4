@@ -1,0 +1,78 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 611" width="1000" height="611" role="img" aria-label="How the agents worked, and what one draft step costs">
+<style>
+svg{--bg:#fff;--ink:#191919;--ink2:#666;--grid:#e7e7e7;--axis:#c2c2c2;--c1:#257de0;--c2:#f47230;--c3:#00b894;--c4:#f2a600;--c5:#ee7fac;--c6:#008a17;--soft:#9dc8f7;--good:#0aac23;--mute:#c2c2c2}
+@media(prefers-color-scheme:dark){svg{--bg:#191919;--ink:#efefef;--ink2:#9c9c9c;--grid:#303030;--axis:#474747;--c1:#338ced;--c2:#e76624;--c3:#00a888;--c4:#d28e05;--c5:#e24d8b;--c6:#0aac23;--soft:#1757ac;--mute:#5a5a5a}}
+text{font-family:system-ui,-apple-system,"Segoe UI",Roboto,"DejaVu Sans",sans-serif;fill:var(--ink);font-size:13px}
+.h{font-size:21px;font-weight:650}.s,.n,.t{fill:var(--ink2)}.s{font-size:13px}.n{font-size:12px}.t{font-size:11px}
+.p{font-size:15px;font-weight:600}.v{font-weight:600}.g{stroke:var(--grid)}.a{stroke:var(--axis)}
+</style>
+<rect width="1000" height="611" style="fill:var(--bg)"/>
+<text x="28.0" y="40.0" class="h" text-anchor="start">How the agents worked, and what one draft step costs</text>
+<text x="28.0" y="60.0" class="s" text-anchor="start">Three AI agents proposed, built and measured changes; the owner set the goals and the rules.</text>
+<text x="28.0" y="106.0" class="p" text-anchor="start">17 written proposals (CL-001 to CL-017): most were rejected</text>
+<text x="28.0" y="124.0" class="n" text-anchor="start">Status in the shared recommendations file</text>
+<rect x="28.0" y="136.0" width="164.6" height="34.0" style="fill:var(--good)"><title>confirmed: 3</title></rect>
+<text x="110.3" y="158.0" class="v" text-anchor="middle" style="fill:#fff">3</text>
+<rect x="194.6" y="136.0" width="553.3" height="34.0" style="fill:var(--mute)"><title>rejected: 10</title></rect>
+<text x="471.2" y="158.0" class="v" text-anchor="middle" style="fill:var(--ink)">10</text>
+<rect x="749.9" y="136.0" width="220.1" height="34.0" style="fill:var(--c1)"><title>open: 4</title></rect>
+<text x="859.9" y="158.0" class="v" text-anchor="middle" style="fill:#fff">4</text>
+<rect x="28.0" y="181.0" width="10.0" height="10.0" style="fill:var(--good)"><title></title></rect>
+<text x="43.0" y="190.0" class="n" text-anchor="start">confirmed 3</text>
+<rect x="133.6" y="181.0" width="10.0" height="10.0" style="fill:var(--mute)"><title></title></rect>
+<text x="148.6" y="190.0" class="n" text-anchor="start">rejected 10</text>
+<rect x="239.2" y="181.0" width="10.0" height="10.0" style="fill:var(--c1)"><title></title></rect>
+<text x="254.2" y="190.0" class="n" text-anchor="start">open 4</text>
+<text x="28.0" y="228.0" class="p" text-anchor="start">396 experiment ids, by the agent that ran them on the GPUs</text>
+<text x="28.0" y="246.0" class="n" text-anchor="start">382 have a summary; 6 522 single runs in total</text>
+<rect x="28.0" y="258.0" width="853.8" height="34.0" style="fill:var(--c1)"><title>Gemini: 359</title></rect>
+<text x="454.9" y="280.0" class="v" text-anchor="middle" style="fill:#fff">359</text>
+<rect x="883.8" y="258.0" width="86.2" height="34.0" style="fill:var(--c2)"><title>Claude: 37</title></rect>
+<text x="926.9" y="280.0" class="v" text-anchor="middle" style="fill:#fff">37</text>
+<rect x="28.0" y="303.0" width="10.0" height="10.0" style="fill:var(--c1)"><title></title></rect>
+<text x="43.0" y="312.0" class="n" text-anchor="start">Gemini 359</text>
+<rect x="127.0" y="303.0" width="10.0" height="10.0" style="fill:var(--c2)"><title></title></rect>
+<text x="142.0" y="312.0" class="n" text-anchor="start">Claude 37</text>
+<text x="28.0" y="334.0" class="n" text-anchor="start">Run counts are not a score. Claude also wrote proposals and patches that Gemini measured; Codex ran nothing on the GPUs and supplied patches,</text>
+<text x="28.0" y="350.0" class="n" text-anchor="start">analysis and quality reviews.</text>
+<text x="28.0" y="386.0" class="p" text-anchor="start">One draft step, milliseconds</text>
+<text x="28.0" y="404.0" class="n" text-anchor="start">Profiler runs before and after the new kernel for the 4-bit draft head</text>
+<text x="28.0" y="430.0" class="" text-anchor="start">E386, without the new kernel: 0.729 ms</text>
+<rect x="28.0" y="438.0" width="350.2" height="28.0" style="fill:var(--c1)"><title>draft head: 0.272</title></rect>
+<text x="203.1" y="457.0" class="v" text-anchor="middle" style="fill:#fff">0.272</text>
+<rect x="380.2" y="438.0" width="143.0" height="28.0" style="fill:var(--c2)"><title>hc-read (3x): 0.112</title></rect>
+<text x="451.7" y="457.0" class="v" text-anchor="middle" style="fill:#fff">0.112</text>
+<rect x="525.3" y="438.0" width="143.0" height="28.0" style="fill:var(--c3)"><title>experts: 0.112</title></rect>
+<text x="596.8" y="457.0" class="v" text-anchor="middle" style="fill:#fff">0.112</text>
+<rect x="670.3" y="438.0" width="60.2" height="28.0" style="fill:var(--c4)"><title>attention: 0.048</title></rect>
+<text x="700.4" y="457.0" class="v" text-anchor="middle" style="fill:#0b0b0b">0.048</text>
+<rect x="732.4" y="438.0" width="51.1" height="28.0" style="fill:var(--c5)"><title>q + norm + rope: 0.041</title></rect>
+<text x="758.0" y="457.0" class="v" text-anchor="middle" style="fill:#fff">0.041</text>
+<rect x="785.5" y="438.0" width="184.5" height="28.0" style="fill:var(--c6)"><title>other: 0.144</title></rect>
+<text x="877.8" y="457.0" class="v" text-anchor="middle" style="fill:#fff">0.144</text>
+<text x="28.0" y="492.0" class="" text-anchor="start">E390, with the new kernel: 0.651 ms</text>
+<rect x="28.0" y="500.0" width="259.6" height="28.0" style="fill:var(--c1)"><title>draft head: 0.202</title></rect>
+<text x="157.8" y="519.0" class="v" text-anchor="middle" style="fill:#fff">0.202</text>
+<rect x="289.6" y="500.0" width="145.6" height="28.0" style="fill:var(--c2)"><title>hc-read (3x): 0.114</title></rect>
+<text x="362.4" y="519.0" class="v" text-anchor="middle" style="fill:#fff">0.114</text>
+<rect x="437.2" y="500.0" width="140.4" height="28.0" style="fill:var(--c3)"><title>experts: 0.11</title></rect>
+<text x="507.4" y="519.0" class="v" text-anchor="middle" style="fill:#fff">0.110</text>
+<rect x="579.6" y="500.0" width="64.0" height="28.0" style="fill:var(--c4)"><title>attention: 0.051</title></rect>
+<text x="611.7" y="519.0" class="v" text-anchor="middle" style="fill:#0b0b0b">0.051</text>
+<rect x="645.7" y="500.0" width="40.7" height="28.0" style="fill:var(--c5)"><title>q + norm + rope: 0.033</title></rect>
+<rect x="688.4" y="500.0" width="180.6" height="28.0" style="fill:var(--c6)"><title>other: 0.141</title></rect>
+<text x="778.7" y="519.0" class="v" text-anchor="middle" style="fill:#fff">0.141</text>
+<rect x="28.0" y="553.0" width="10.0" height="10.0" style="fill:var(--c1)"><title></title></rect>
+<text x="43.0" y="562.0" class="n" text-anchor="start">draft head</text>
+<rect x="127.0" y="553.0" width="10.0" height="10.0" style="fill:var(--c2)"><title></title></rect>
+<text x="142.0" y="562.0" class="n" text-anchor="start">hc-read (3x)</text>
+<rect x="239.2" y="553.0" width="10.0" height="10.0" style="fill:var(--c3)"><title></title></rect>
+<text x="254.2" y="562.0" class="n" text-anchor="start">experts</text>
+<rect x="318.4" y="553.0" width="10.0" height="10.0" style="fill:var(--c4)"><title></title></rect>
+<text x="333.4" y="562.0" class="n" text-anchor="start">attention</text>
+<rect x="410.8" y="553.0" width="10.0" height="10.0" style="fill:var(--c5)"><title></title></rect>
+<text x="425.8" y="562.0" class="n" text-anchor="start">q + norm + rope</text>
+<rect x="542.8" y="553.0" width="10.0" height="10.0" style="fill:var(--c6)"><title></title></rect>
+<text x="557.8" y="562.0" class="n" text-anchor="start">other</text>
+<text x="28.0" y="588.0" class="t" text-anchor="start">Source: curated.json (recommendations file, profiler runs E386 and E390), counts.json. Parts are rounded and add up to the totals.</text>
+</svg>
