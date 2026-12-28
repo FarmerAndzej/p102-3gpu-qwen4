@@ -1,0 +1,116 @@
+diff --git a/engine/src/kernels/cuda/native_mmvq.cu b/engine/src/kernels/cuda/native_mmvq.cu
+index 817e24b..b06afed 100644
+--- a/engine/src/kernels/cuda/native_mmvq.cu
++++ b/engine/src/kernels/cuda/native_mmvq.cu
+@@ -2640,6 +2640,81 @@ void wave_launch(const void* weights, const void* x_q8_1, float* y, int n_in, in
+ #define STRATA_WAVE_MMVQ(...)
+ #endif
+ 
++__device__ __forceinline__ int load_int_b2_ro(const void* ptr, int i32) {
++#if !defined(__HIPCC__)
++    const auto* x = static_cast<const uint16_t*>(ptr);
++    return (int) __ldg(x + 2 * i32) | ((int) __ldg(x + 2 * i32 + 1) << 16);
++#else
++    return load_int_b2(ptr, i32);
++#endif
++}
++
++int sm61_q40head_mode() {
++    static const int m = [] { const char* v = std::getenv("STRATA_SM61_Q40HEAD"); return v ? std::atoi(v) : 0; }();
++    return m;
++}
++
++// SM 6.1 warp-per-row Q4_0 MMVQ (ncols=1): eliminates 62,102-CTA cross-warp __syncthreads() reduction
++// on MTP --mtp-q4 all draft_head (68.2 MiB/step) + 9 projections (20.8 MiB).
++// 8 warps/CTA, RPW rows/warp, x staged once in shared memory, RO-cached __ldg weight loads.
++template<int RPW>
++__global__ void __launch_bounds__(256, 4) native_q40_warp_mmvq_kernel(const Q40Block* __restrict__ w,
++                                                                     const Q81Block* __restrict__ x,
++                                                                     float* __restrict__ y, int n_in, int n_out) {
++    static_assert(sizeof(Q81Block) == 36, "native_q40_warp_mmvq_kernel expects 36-byte Q81Block");
++    extern __shared__ int sx_raw[];
++    const int tid = (int) threadIdx.x, lane = tid & 31, warp = tid >> 5;
++    const int nb = n_in / 32;
++    const int* x_i = reinterpret_cast<const int*>(x);
++    for (int i = tid; i < nb * 9; i += 256) {
++#if !defined(__HIPCC__)
++        sx_raw[i] = __ldg(x_i + i);
++#else
++        sx_raw[i] = x_i[i];
++#endif
++    }
++    __syncthreads();
++    const Q81Block* sx = reinterpret_cast<const Q81Block*>(sx_raw);
++    const int row0 = ((int) blockIdx.x * 8 + warp) * RPW;
++    if (row0 >= n_out) return;
++    const int k_sub = lane >> 1;   // 0..15 within 16-block warp tile
++    const int iqs = 2 * (lane & 1);
++    float acc[RPW];
++#pragma unroll
++    for (int r = 0; r < RPW; ++r) acc[r] = 0.0f;
++    for (int kbx = k_sub; kbx < nb; kbx += 16) {
++        const Q81Block* bx = sx + kbx;
++        const int* q8 = reinterpret_cast<const int*>(bx->qs) + iqs;
++        const int u0 = q8[0], u1 = q8[1], u2 = q8[4], u3 = q8[5];
++        const float2 ds = __half22float2(bx->ds);
++#pragma unroll
++        for (int r = 0; r < RPW; ++r) {
++            if (row0 + r < n_out) {
++                const Q40Block* bw = w + std::size_t(row0 + r) * nb + kbx;
++                const int v0 = load_int_b2_ro(bw->qs, iqs);
++                const int v1 = load_int_b2_ro(bw->qs, iqs + 1);
++                int sumi = STRATA_DP4A((v0 >> 0) & 0x0f0f0f0f, u0, 0);
++                sumi = STRATA_DP4A((v0 >> 4) & 0x0f0f0f0f, u2, sumi);
++                sumi = STRATA_DP4A((v1 >> 0) & 0x0f0f0f0f, u1, sumi);
++                sumi = STRATA_DP4A((v1 >> 4) & 0x0f0f0f0f, u3, sumi);
++#if !defined(__HIPCC__)
++                const float d = __half2float(__ushort_as_half(__ldg(reinterpret_cast<const uint16_t*>(&bw->d))));
++#else
++                const float d = __half2float(bw->d);
++#endif
++                acc[r] += d * (sumi * ds.x - 4 * ds.y);
++            }
++        }
++    }
++#pragma unroll
++    for (int r = 0; r < RPW; ++r) {
++        if (row0 + r < n_out) {
++            const float v = warp_sum(acc[r]);
++            if (lane == 0) y[row0 + r] = v;
++        }
++    }
++}
++
+ template<typename Weight, int Qi>
+ void small_mmvq(const void* weights, const void* x_q8_1, float* y,
+                 int n_in, int n_out, int ncols, void* stream) {
+@@ -2658,6 +2733,29 @@ void small_mmvq(const void* weights, const void* x_q8_1, float* y,
+     const auto* w = static_cast<const Weight*>(weights);
+     const auto* x = static_cast<const Q81Block*>(x_q8_1);
+     const auto s = static_cast<cudaStream_t>(stream);
++    if constexpr (std::is_same_v<Weight, Q40Block> && Qi == 4) {
++        const int qm = sm61_q40head_mode();
++        const int nb = n_in / 32;
++        if (qm > 0 && n_in % 512 == 0 && nb * 36 <= 16384) {
++            const std::size_t sh = std::size_t(nb) * sizeof(Q81Block);
++            if (qm == 1) {
++                const unsigned blocks = unsigned((std::size_t(n_out) + 7) / 8);
++                native_q40_warp_mmvq_kernel<1><<<blocks, 256, sh, s>>>(w, x, y, n_in, n_out);
++                launch_check();
++                return;
++            } else if (qm == 2) {
++                const unsigned blocks = unsigned((std::size_t(n_out) + 15) / 16);
++                native_q40_warp_mmvq_kernel<2><<<blocks, 256, sh, s>>>(w, x, y, n_in, n_out);
++                launch_check();
++                return;
++            } else if (qm == 3) {
++                const unsigned blocks = unsigned((std::size_t(n_out) + 31) / 32);
++                native_q40_warp_mmvq_kernel<4><<<blocks, 256, sh, s>>>(w, x, y, n_in, n_out);
++                launch_check();
++                return;
++            }
++        }
++    }
+     const dim3 threads(WARP, WARPS);
+     if (n_in / 32 < 2 * WARPS * WARP / Qi) {
+         const unsigned blocks = unsigned((std::size_t(n_out) + WARPS - 1) / WARPS);

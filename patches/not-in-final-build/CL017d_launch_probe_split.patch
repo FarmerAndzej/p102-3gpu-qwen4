@@ -1,0 +1,20 @@
+--- a/engine/src/core/verify.cpp	2026-12-24 03:48:52.015746473 +0000
++++ b/engine/src/core/verify.cpp	2026-12-24 03:48:52.035594419 +0000
+@@ -5096,6 +5096,8 @@
+                 return false;
+             }
+         }
++        // CL-017d (claude_support, diagnostic only, STRATA_LAUNCH_PROBE=1): split the launch call into the peer part and the own-graph part
++        const double probe_peer_ms = probe_this ? ms_since(probe_t0) : 0.0;
+         cudaGraphExec_t run_exec = active_tree_ != nullptr
+             ? (ar_off_ ? exec_tree_nr_[sel_long_][T] : exec_tree_[sel_long_][T])
+             : (ar_off_ ? exec_nr_[sel_long_][T] : exec_[sel_long_][T]);
+@@ -5108,6 +5110,8 @@
+             std::fprintf(stderr, "strata tdr-probe: window %d T=%d: launch call %s in %.2f ms; the GPU had rung %u layer(s) and the host served %u at the return\n",
+                          probe_idx, T, threaded_launch ? "handed to the helper" : "returned", ms_since(probe_t0),
+                          h_seq_ ? *(volatile uint32_t*) h_seq_ : 0u, h_flag_ ? *(volatile uint32_t*) h_flag_ : 0u);
++            std::fprintf(stderr, "strata tdr-probe: window %d T=%d: CL-017d peer launch %.2f ms, own graph launch %.2f ms, peer=%d autonomous=%d\n",
++                         probe_idx, T, probe_peer_ms, ms_since(probe_t0) - probe_peer_ms, peer_ != nullptr ? 1 : 0, peer_autonomous_ ? 1 : 0);
+         }
+ #else
+         strata::dispatch::Stats::get().graph_launch(T, ar_on() ? 0 : 1);

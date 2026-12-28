@@ -1,0 +1,159 @@
+diff --git a/engine/include/strata/kernels/iq_kernels.hpp b/engine/include/strata/kernels/iq_kernels.hpp
+index b2ebaf3..5f78990 100644
+--- a/engine/include/strata/kernels/iq_kernels.hpp
++++ b/engine/include/strata/kernels/iq_kernels.hpp
+@@ -99,7 +99,8 @@ void native_expert_grouped(const NativeExpertLayout& L, const unsigned long long
+ /// 64 weight rows x 32..64 entries per block, each weight sub-block decoded once per tile into int8 in shared memory, `dp4a`
+ /// products, SwiGLU and the q8_1 quantization of H in the gate/up epilogue (gate/up never go to memory).  For cards with no
+ /// matrix cores the fused prompt kernels can use.  `scratch` as for native_expert_grouped (native_expert_scratch_bytes).
+-/// Covered: gate/up IQ2_XXS / IQ2_XS / IQ3_XXS / IQ3_S / IQ2_S with a down of IQ4_NL / Q2_0 (`native_expert_i8_supported`);
++/// Covered: gate/up IQ2_XXS / IQ2_XS / IQ3_XXS / IQ3_S / IQ2_S with a down of IQ4_NL / Q2_0 (`native_expert_i8_supported`; the later waves in i8_expert.cuh;
++/// P3: with STRATA_EXPERT_I8_IQ=1 also a down of IQ2_XXS / IQ2_XS / IQ3_XXS / IQ3_S / IQ2_S, n_ff a multiple of 256);
+ /// no NVFP4 tail, no APR Hadamard, no 4-bit slots.  STRATA_EXPERT_I8=1 makes `native_expert_grouped` itself take it for a call of
+ /// 256 entries or more (the prompt chunk of a Qwen3.6 engine without MMQ); STRATA_I8_TM = 2 | 3 | 4 forces the tile.
+ bool native_expert_i8_supported(const NativeExpertLayout& L) noexcept;
+diff --git a/engine/src/kernels/cuda/i8_expert.cuh b/engine/src/kernels/cuda/i8_expert.cuh
+index d2381c1..b92bb33 100644
+--- a/engine/src/kernels/cuda/i8_expert.cuh
++++ b/engine/src/kernels/cuda/i8_expert.cuh
+@@ -21,7 +21,8 @@
+ //   i8_kernel<T, GU>  GU: gate/up rows of 32 features (32 gate + the same 32 up rows), SwiGLU and the q8_1 quantization of H in the
+ //                     epilogue (a thread holds gate and up of the same feature; the 16 lanes of a row hold the 32 features of one
+ //                     q8_1 block), so gate/up never go to memory; !GU: down rows, FP32 into out[ent_dst].
+-// Formats: gate/up IQ2_XXS(16) IQ2_XS(17) IQ3_XXS(18) IQ3_S(21) IQ2_S(22); down IQ4_NL(20) Q2_0(42).
++// Formats: gate/up IQ2_XXS(16) IQ2_XS(17) IQ3_XXS(18) IQ3_S(21) IQ2_S(22); down IQ4_NL(20) Q2_0(42); with STRATA_EXPERT_I8_IQ=1 (P3) also down
++// IQ2_XXS(16) IQ2_XS(17) IQ3_XXS(18) IQ3_S(21) IQ2_S(22) (i8_d_iq_type).
+ //
+ // Iteration 4 (what changed against the iteration-3 kernel, all of it exact: the output is bit-identical):
+ //   * the byte dot product of a chain starts with the three-operand v_dot4_i32_i8 on gfx1030-1032 (src2 = 0), where the compiler emitted a
+@@ -64,6 +65,11 @@ __host__ __device__ constexpr bool i8_d_type(int t) { return t == 12 || t == 20
+ #else
+ __host__ __device__ constexpr bool i8_d_type(int t) { return t == 20 || t == 42 || t == 6 || t == 8 || t == 7 || t == 13 || t == 14; }
+ #endif   // (13, 14: Q5_K / Q6_K down of UD-Q4_K_XL; n_ff must be a whole number of 256-value super-blocks, native_expert_i8_supported)
++// P3 (opt/p102-p3): the i-quant downs of the GSQ packs (Qwen4-35B-A3B GSQ-RCO IQ3_XXS: down IQ3_S x30, IQ3_XXS x4, IQ2_S x4, IQ2_XXS, IQ2_XS).  The decode of
++// these five is the gate/up one (i8_load / i8_pack / i8_convert / i8_load_bp, the grid and sign tables); a down row only differs in its offset (L.down_off + row x
++// d_row) and in K = n_ff.  Opt-in at run time: native_expert_i8_supported takes them only with STRATA_EXPERT_I8_IQ=1 (not set: the formats above only, as before).
++// n_ff must be a whole number of 256-value super-blocks.  Kept apart from i8_d_type: i8h_type (i8h_volta.cuh) reads that one at compile time.
++__host__ __device__ constexpr bool i8_d_iq_type(int t) { return t == 16 || t == 17 || t == 18 || t == 21 || t == 22; }
+ // Third wave: the K-quants Q4_K (12), Q5_K (13), Q6_K (14) as gate/up and Q5_1 (7) as down.  Q4_K / Q5_K / Q5_1 have a per-32-value minimum: w = base * s * q + min, so
+ // sum w x = d_x (base s sum(q a) + min sum(a)): the kernel keeps d_x * sum(a) of every activation block in shared memory (s_as, summed with dp4a when the block is staged) and
+ // the decode puts the float `min` (-dmin * m, or + m for Q5_1) in the fourth word of the scale record: one fma more per (row, entry, sub-block).  Q6_K has two int8 scales per 32
+@@ -1241,10 +1247,15 @@ size_t i8_smem_bytes(int gu, int dt, int tm, bool gg = false) {
+                      gu == 8 ? i8_sm<8>(tm, gg) : i8_sm<22>(tm, gg);
+ #ifdef STRATA_Q4_OPT
+     const size_t b = dt == 20 ? i8_sm<20>(tm, gg) : dt == 6 ? i8_sm<6>(tm, gg) : dt == 8 ? i8_sm<8>(tm, gg) : dt == 7 ? i8_sm<7>(tm, gg) : dt == 12 ? i8_sm<12>(tm, gg) : dt == 13 ? i8_sm<13>(tm, gg) :
+-                     dt == 14 ? i8_sm<14>(tm, gg) : i8_sm<42>(tm, gg);
++                     dt == 14 ? i8_sm<14>(tm, gg) :
++                     // P3: the i-quant downs (i8_d_iq_type) with their own grid / sign tables (IQ2_S: 8 KB of grid), not Q2_0's 4 words
++                     dt == 21 ? i8_sm<21>(tm, gg) : dt == 18 ? i8_sm<18>(tm, gg) : dt == 22 ? i8_sm<22>(tm, gg) : dt == 16 ? i8_sm<16>(tm, gg) : dt == 17 ? i8_sm<17>(tm, gg) :
++                     i8_sm<42>(tm, gg);
+ #else
+     const size_t b = dt == 20 ? i8_sm<20>(tm, gg) : dt == 6 ? i8_sm<6>(tm, gg) : dt == 8 ? i8_sm<8>(tm, gg) : dt == 7 ? i8_sm<7>(tm, gg) : dt == 13 ? i8_sm<13>(tm, gg) :
+-                     dt == 14 ? i8_sm<14>(tm, gg) : i8_sm<42>(tm, gg);
++                     dt == 14 ? i8_sm<14>(tm, gg) :
++                     dt == 21 ? i8_sm<21>(tm, gg) : dt == 18 ? i8_sm<18>(tm, gg) : dt == 22 ? i8_sm<22>(tm, gg) : dt == 16 ? i8_sm<16>(tm, gg) : dt == 17 ? i8_sm<17>(tm, gg) :
++                     i8_sm<42>(tm, gg);   // (P3: the i-quant downs, as above)
+ #endif
+     return a > b ? a : b;
+ }
+diff --git a/engine/src/kernels/cuda/iq_kernels.cu b/engine/src/kernels/cuda/iq_kernels.cu
+index 0ad5ff8..961924f 100644
+--- a/engine/src/kernels/cuda/iq_kernels.cu
++++ b/engine/src/kernels/cuda/iq_kernels.cu
+@@ -7230,6 +7230,16 @@ int i8_switch_raw() {
+     return s;
+ }
+ int i8_switch_state() { return strata::kernels::i8_switch_effective(i8_switch_raw(), g_i8_mmq_free.load(std::memory_order_relaxed)); }
++// P3 (opt/p102-p3): STRATA_EXPERT_I8_IQ=1, read once, lets native_expert_i8_supported take the i-quant downs (i8_d_iq_type: IQ2_XXS / IQ2_XS / IQ3_XXS /
++// IQ3_S / IQ2_S, the GSQ packs).  Not set or anything but 1: off, the covered formats are the ones before P3.  The int8 route itself still follows
++// STRATA_EXPERT_I8 and the card / build class (i8_expert_rule.hpp).
++bool i8_iq_down_on() {
++    static const bool on = [] {
++        const char* v = std::getenv("STRATA_EXPERT_I8_IQ");
++        return v != nullptr && v[0] == '1' && v[1] == '\0';
++    }();
++    return on;
++}
+ // the current device's gcnArchName, read once per device (a HIP card; "" on a CUDA card)
+ const char* i8_device_gcn() {
+ #if defined(__HIPCC__)
+@@ -7356,11 +7366,14 @@ bool native_expert_i8_supported(const NativeExpertLayout& L) noexcept {
+ #else
+     const bool q4_d12_ok = strata::core::q4_opt_lossy();
+ #endif
+-    return i8_gu_type(L.gu_type) && i8_d_type(L.d_type) && (L.d_type != 12 || q4_d12_ok) && !L.gu_nib && L.tail_off == 0 && L.had_block == 0 && L.n_embd % 256 == 0 &&
+-           L.n_ff % 128 == 0 && ((L.d_type != 12 && L.d_type != 13 && L.d_type != 14) || L.n_ff % 256 == 0) && L.n_embd % 64 == 0 && L.bytes < ((size_t) 1 << 32) &&   // 32-bit byte offsets inside one expert's blob
++    // (P3: the i-quant downs only with STRATA_EXPERT_I8_IQ=1, i8_iq_down_on; 256-value super-blocks, so n_ff % 256 like the K-quants)
++    const bool d_iq = i8_d_iq_type(L.d_type) && i8_iq_down_on();
++    return i8_gu_type(L.gu_type) && (i8_d_type(L.d_type) || d_iq) && (L.d_type != 12 || q4_d12_ok) && !L.gu_nib && L.tail_off == 0 && L.had_block == 0 && L.n_embd % 256 == 0 &&
++           L.n_ff % 128 == 0 && ((L.d_type != 12 && L.d_type != 13 && L.d_type != 14 && !d_iq) || L.n_ff % 256 == 0) && L.n_embd % 64 == 0 && L.bytes < ((size_t) 1 << 32) &&   // 32-bit byte offsets inside one expert's blob
+ #else
+-    return i8_gu_type(L.gu_type) && i8_d_type(L.d_type) && !L.gu_nib && L.tail_off == 0 && L.had_block == 0 && L.n_embd % 256 == 0 &&
+-           L.n_ff % 128 == 0 && ((L.d_type != 13 && L.d_type != 14) || L.n_ff % 256 == 0) && L.n_embd % 64 == 0 && L.bytes < ((size_t) 1 << 32) &&   // 32-bit byte offsets inside one expert's blob
++    const bool d_iq = i8_d_iq_type(L.d_type) && i8_iq_down_on();   // (P3, as above)
++    return i8_gu_type(L.gu_type) && (i8_d_type(L.d_type) || d_iq) && !L.gu_nib && L.tail_off == 0 && L.had_block == 0 && L.n_embd % 256 == 0 &&
++           L.n_ff % 128 == 0 && ((L.d_type != 13 && L.d_type != 14 && !d_iq) || L.n_ff % 256 == 0) && L.n_embd % 64 == 0 && L.bytes < ((size_t) 1 << 32) &&   // 32-bit byte offsets inside one expert's blob
+ #endif
+            i8_smem_bytes(L.gu_type, L.d_type, 2) <= i8_smem_limit();                  // the smallest tile fits the device's shared memory per block
+ }
+@@ -7420,7 +7433,7 @@ void native_expert_i8(const NativeExpertLayout& L, const unsigned long long* grp
+ #if defined(__HIPCC__)
+     const bool h_ok = false;   // (i8h_volta.cuh is CUDA only: i8_volta() is off on HIP)
+ #else
+-    const bool h_ok = vo.on && i8h_type(L.gu_type) && i8h_type(L.d_type) && L.n_ff % 32 == 0 && L.n_embd % 64 == 0;
++    const bool h_ok = vo.on && i8h_type(L.gu_type) && i8h_type(L.d_type) && !i8_d_iq_type(L.d_type) && L.n_ff % 32 == 0 && L.n_embd % 64 == 0;   // (P3: an i-quant down keeps tiles 2-4 / 8 on Volta: the tensor-core down of those formats is untested)
+ #endif
+     if (tm == 5 && !h_ok) tm = 4;
+     const bool rdna23_t8 = strata::core::rdna23_active() && b_ok &&
+@@ -7440,7 +7453,8 @@ void native_expert_i8(const NativeExpertLayout& L, const unsigned long long* grp
+         return t;
+     };
+     const int stock_tile = fitting_tile(gg);
+-    if (vo.pascal_grid && i8_gg_type(L.gu_type)) {
++    // (P3: a big-grid down - IQ2_XS / IQ2_S, i8_d_iq_type - asks the same question; a gate/up format without a big grid ignores a.gg: i8_launch_tm)
++    if (vo.pascal_grid && (i8_gg_type(L.gu_type) || i8_gg_type(L.d_type))) {
+         // Keep the shared table unless global lookup lets Pascal launch a larger tile.
+         const int global_tile = fitting_tile(true);
+         if (global_tile > stock_tile) {
+@@ -7481,6 +7495,12 @@ void native_expert_i8(const NativeExpertLayout& L, const unsigned long long* grp
+ #endif
+     else if (L.d_type == 13) i8_launch<13, false>(tm, a, s);
+     else if (L.d_type == 14) i8_launch<14, false>(tm, a, s);
++    // P3: the i-quant downs (reached only with STRATA_EXPERT_I8_IQ=1: native_expert_i8_supported refuses them otherwise, and the exit above)
++    else if (L.d_type == 21) i8_launch<21, false>(tm, a, s);
++    else if (L.d_type == 18) i8_launch<18, false>(tm, a, s);
++    else if (L.d_type == 22) i8_launch<22, false>(tm, a, s);
++    else if (L.d_type == 16) i8_launch<16, false>(tm, a, s);
++    else if (L.d_type == 17) i8_launch<17, false>(tm, a, s);
+     else i8_launch<42, false>(tm, a, s);
+     check("native_expert_i8/down");
+ }
+diff --git a/engine/src/kernels/native_i8_parity.cpp b/engine/src/kernels/native_i8_parity.cpp
+index 816f29a..4195544 100644
+--- a/engine/src/kernels/native_i8_parity.cpp
++++ b/engine/src/kernels/native_i8_parity.cpp
+@@ -401,6 +401,10 @@ void check(int gu, int dt, int64_t H, int64_t FF, cudaStream_t s, std::mt19937&
+ 
+ int main() {
+     int n = 0;
++    // P3: the i-quant downs (fifth wave below) are covered only with STRATA_EXPERT_I8_IQ=1, read once by the first native_expert_i8_supported call: set before
++    // any.  The four earlier waves use none of those downs, so their rows are unchanged.  STRATA_EXPERT_I8_IQ=0 in the environment keeps them off (the fifth
++    // wave is then skipped as "not covered").
++    if (std::getenv("STRATA_EXPERT_I8_IQ") == nullptr) set_env("STRATA_EXPERT_I8_IQ", "1");
+     if (cudaGetDeviceCount(&n) != cudaSuccess || n == 0) { std::printf("no GPU device: skipped\n"); return 77; }
+     {   // for the log: what the device reports (the call's own limit is one of its own to find: i8_smem_limit)
+         int dev = 0, a = 0, b = 0, mj = 0, mn = 0;
+@@ -447,6 +451,13 @@ int main() {
+         check(pr.first, pr.second, 512, 256, s, rng);
+         check(pr.first, pr.second, 2048, 512, s, rng);
+     }
++    // fifth wave (P3, STRATA_EXPERT_I8_IQ=1): the i-quant downs IQ3_S / IQ3_XXS / IQ2_S / IQ2_XXS / IQ2_XS, every (gate/up, down) pair of the Qwen4-35B-A3B GSQ-RCO IQ3_XXS pack
++    // (runtime/strata-q4-gsq/pack*/native_experts.txt: 21/21 x17, 22/21 x5, 16/21 x4, 17/21, 18/21, 22/18, 22/22 x2, 17/18, 18/18, 17/22, 21/22, 16/17, 29/16) at its shape
++    // (n_embd 2048, n_ff 512) and the small one.  The grouped reference truncates the integer scale division of IQ2_XXS / IQ2_XS / IQ2_S / IQ3_XXS (as for those gate/ups).
++    for (const auto& pr : std::vector<std::pair<int, int>>{{21, 21}, {22, 21}, {16, 21}, {17, 21}, {18, 21}, {22, 18}, {22, 22}, {17, 18}, {18, 18}, {17, 22}, {21, 22}, {16, 17}, {29, 16}}) {
++        check(pr.first, pr.second, 512, 256, s, rng);
++        check(pr.first, pr.second, 2048, 512, s, rng);
++    }
+     if (g_run == 0) { std::printf("native_i8_parity: nothing ran (%d skipped: not covered on this device)\n", g_skipped); return 77; }
+     if (g_skipped) std::printf("native_i8_parity: %d format rows skipped: not covered on this device\n", g_skipped);
+     std::printf("native_i8_parity: %s\n", g_fail ? "FAILED" : "all ok");

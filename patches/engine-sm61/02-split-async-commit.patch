@@ -1,0 +1,308 @@
+diff --git a/engine/include/strata/core/verify.hpp b/engine/include/strata/core/verify.hpp
+index daf0fe7..f84ee01 100644
+--- a/engine/include/strata/core/verify.hpp
++++ b/engine/include/strata/core/verify.hpp
+@@ -49,6 +49,7 @@
+ namespace strata::core {
+ 
+ class PeerExperts;
++struct OverlapHelper;   // STRATA_SPLIT_OVERLAP_POOL=1: the overlapped split's persistent prelaunch thread (verify.cpp)
+ 
+ /// 0.1.43 (STRATA_ADAPT_OVERLAP): the adaptive tier's copies still landing while a decode window runs.  The window's
+ /// residency tables are the baseline's (the swapped-in experts are resident from the window's first layer), but their
+@@ -396,6 +397,12 @@ public:
+     /// the session from another stream or the host afterwards (a new request, a checkpoint, a snapshot, the prompt
+     /// path, the end of a run) calls wait_commit() first.  STRATA_COMMIT_SYNC=1 keeps the wait.
+     static void set_commit_async(bool on);
++    /// STRATA_SPLIT_ASYNC_COMMIT=1 (opt-in, a layer split across GPUs; generate decides and calls this once, at start):
++    /// every stage of the split, not only the last, queues its commit graph without a host wait.  Each stage's commit
++    /// graph reads and writes only its own device's session and window scratch, and that stage's next window follows it
++    /// on the same stream; the host's next write of h_commit_ comes after the stage's next window was synced.  Readers
++    /// from other streams or the host call wait_commit(), which walks every stage.  Off: identical to before.
++    static void set_split_commit_async(bool on);
+     /// Waits for the last commit graph when commit() did not (an event recorded after it, not the whole device);
+     /// false with `err` when it failed.  Free when nothing is pending.
+     bool wait_commit(std::string& err);
+@@ -710,6 +717,7 @@ private:
+     /// flag); `run` then only serves the host side.  Called on a helper thread while the previous stage runs.
+     bool prelaunch(int T, const int32_t* tokens, int64_t pos0, std::string& err);
+     bool chain_overlap() const;          ///< this stage hands off through a flag to a next stage that waits on it
++    OverlapHelper* overlap_helper_ = nullptr;   ///< STRATA_SPLIT_OVERLAP_POOL=1: made on the first overlapped window, owned
+     Verifier* next_ = nullptr;
+     void* next_user_ = nullptr;
+ #ifdef STRATA_WITH_LOOP
+diff --git a/engine/src/core/verify.cpp b/engine/src/core/verify.cpp
+index 7196501..c06f159 100644
+--- a/engine/src/core/verify.cpp
++++ b/engine/src/core/verify.cpp
+@@ -118,6 +118,9 @@ bool nv8211_batch_wide() {
+ #include <string>
+ #include <optional>
+ #include <thread>
++#include <condition_variable>
++#include <functional>
++#include "strata/platform/aux_cpus.hpp"
+ #include <vector>
+ #include <chrono>
+ #include <cmath>
+@@ -810,11 +813,74 @@ void Verifier::diag(std::FILE* f) const {
+ }
+ 
+ 
++// STRATA_SPLIT_OVERLAP_POOL=1 (opt-in, with STRATA_SPLIT_OVERLAP=1): one persistent thread per overlapping stage runs
++// the next stage's prelaunch, instead of a std::thread made and joined in every window.  A thread made by the host
++// inherits the host's single CPU (aux_cpus.hpp); this one moves to the aux CPUs (when --aux-cpus is on) once, at start.
++// One job at a time: run() submits, then always waits for it (every return path) before it goes on or returns.
++struct OverlapHelper {
++    std::mutex mu;
++    std::condition_variable cv;
++    std::function<void()> job;
++    bool has_job = false, done = true, stop = false;
++    std::thread th;
++    OverlapHelper() {
++        th = std::thread([this] {
++            strata::platform::name_this_thread("strata-overlap");
++            strata::aux_cpus::pin_current_thread();
++            std::unique_lock<std::mutex> lk(mu);
++            for (;;) {
++                cv.wait(lk, [this] { return has_job || stop; });
++                if (has_job) {
++                    std::function<void()> f = std::move(job);
++                    job = nullptr;
++                    has_job = false;
++                    lk.unlock();
++                    f();   // (the job catches its own exceptions)
++                    lk.lock();
++                    done = true;
++                    cv.notify_all();
++                    continue;
++                }
++                if (stop) return;
++            }
++        });
++    }
++    void submit(std::function<void()> f) {
++        std::lock_guard<std::mutex> lk(mu);
++        job = std::move(f);
++        has_job = true;
++        done = false;
++        cv.notify_all();
++    }
++    void wait() {
++        std::unique_lock<std::mutex> lk(mu);
++        cv.wait(lk, [this] { return done; });
++    }
++    ~OverlapHelper() {
++        {
++            std::lock_guard<std::mutex> lk(mu);
++            stop = true;
++            cv.notify_all();
++        }
++        if (th.joinable()) th.join();
++    }
++};
++
++static bool split_overlap_pool_on() {
++    static const bool on = [] {
++        const char* v = std::getenv("STRATA_SPLIT_OVERLAP_POOL");
++        return v != nullptr && v[0] == '1';
++    }();
++    return on;
++}
++
+ Verifier::~Verifier() {
+ #if defined(STRATA_GPU_METAL)
+     strata::metal_engine::window_destroy(metal_);
+     metal_ = nullptr;
+ #endif
++    delete overlap_helper_;   // idle here (run() waits for every job it submits); stopped before the streams go
++    overlap_helper_ = nullptr;
+     const Verifier* self = this;
+     g_diag_verifier.compare_exchange_strong(self, nullptr);
+     for (auto& slot : g_live) {
+@@ -5071,25 +5137,60 @@ bool Verifier::run(int T, const int32_t* tokens, int64_t pos0, PoolMultiFn pool,
+     // serves this stage's layers; its graph waits on the GPU for this stage's hand-off flag.  The guard joins the
+     // helper on every return, and on an early return (an error after the launch) releases the next stage's GPU
+     // waits so no spin kernel outlives the window (#267).
++    // (STRATA_SPLIT_OVERLAP_POOL=1: the same job on this stage's persistent OverlapHelper; `pooled` is waited for on
++    // every path exactly as `th` is joined)
+     struct NextLaunch {
+         Verifier* next = nullptr;
+         std::thread th;
++        OverlapHelper* helper = nullptr;   // (not `pool`: that is run()'s PoolMultiFn parameter)
++        bool pooled = false;
+         bool ok = true;
+         bool handed = false;
+         std::string err;
+-        bool join(std::string& e) {
++        void finish() {
+             if (th.joinable()) th.join();
++            if (pooled) { helper->wait(); pooled = false; }
++        }
++        bool join(std::string& e) {
++            finish();
+             if (!ok) e = err;
+             return ok;
+         }
+         ~NextLaunch() {
+-            if (th.joinable()) th.join();
++            finish();
+             if (next != nullptr && !handed) (void) next->release_gpu_waits(5000);
+         }
+     } nl;
+     if (chain) {
+         nl.next = next_;
+-        nl.th = std::thread([&nl, T, tokens, pos0] { nl.ok = nl.next->prelaunch(T, tokens, pos0, nl.err); });
++        if (split_overlap_pool_on() && overlap_helper_ == nullptr) {
++            try {
++                overlap_helper_ = new OverlapHelper();
++                std::fprintf(stderr, "strata generate: STRATA_SPLIT_OVERLAP_POOL=1: CUDA%d's stage launches the next stage's "
++                                     "window from one persistent helper thread\n", device_);
++            } catch (const std::exception& e) {
++                std::fprintf(stderr, "strata generate: STRATA_SPLIT_OVERLAP_POOL=1: no helper thread (%s); a thread per "
++                                     "window as before\n", e.what());
++                overlap_helper_ = nullptr;
++            }
++        }
++        if (overlap_helper_ != nullptr) {
++            nl.helper = overlap_helper_;
++            nl.pooled = true;
++            overlap_helper_->submit([&nl, T, tokens, pos0] {
++                try {
++                    nl.ok = nl.next->prelaunch(T, tokens, pos0, nl.err);
++                } catch (const std::exception& e) {
++                    nl.ok = false;
++                    nl.err = std::string("verify: prelaunch: ") + e.what();
++                } catch (...) {
++                    nl.ok = false;
++                    nl.err = "verify: prelaunch failed";
++                }
++            });
++        } else {
++            nl.th = std::thread([&nl, T, tokens, pos0] { nl.ok = nl.next->prelaunch(T, tokens, pos0, nl.err); });
++        }
+     }
+     volatile uint32_t* const seq = h_seq_;
+     volatile uint32_t* const flag = h_flag_;
+@@ -5699,8 +5800,9 @@ bool Verifier::window_logprobs(const int32_t* targets, int T, int64_t pos0, int3
+     return true;
+ }
+ 
+-namespace { bool g_commit_async = false; }
++namespace { bool g_commit_async = false; bool g_split_commit_async = false; }
+ void Verifier::set_commit_async(bool on) { g_commit_async = on && std::getenv("STRATA_COMMIT_SYNC") == nullptr; }
++void Verifier::set_split_commit_async(bool on) { g_split_commit_async = on; }
+ 
+ bool Verifier::run_tree(int T, const strata::spec::TreePlan& tree, int64_t pos0, PoolMultiFn pool, void* user,
+                         int32_t* out, std::string& err) {
+@@ -5932,7 +6034,10 @@ bool Verifier::commit(int n_keep, std::string& err) {
+         // set_commit_async: no wait here - the next window runs on the same stream after it, and the drafter (its own
+         // stream) reads only this window's final rows and its own K/V. h_commit_ is next written after the next window's
+         // results are read, i.e. after this graph has run.  Everything else waits on commit_done_ (wait_commit).
+-        if (!g_commit_async || next_ != nullptr) {
++        // A layer split's earlier stages wait here unless STRATA_SPLIT_ASYNC_COMMIT=1 (set_split_commit_async): this
++        // stage's graph touches only its own device's session and scratch, its next window follows it on cs_, and its
++        // run() syncs cs_ (and clears commit_pending_) before the host writes h_commit_ again.
++        if (!g_commit_async || (next_ != nullptr && !g_split_commit_async)) {
+             const cudaError_t se = cudaStreamSynchronize(cs_);
+             if (se != cudaSuccess) { err = std::string("verify: commit: ") + cudaGetErrorString(se); return false; }
+         } else {
+diff --git a/engine/src/program/generate.cpp b/engine/src/program/generate.cpp
+index deecc87..90e75c6 100644
+--- a/engine/src/program/generate.cpp
++++ b/engine/src/program/generate.cpp
+@@ -7189,6 +7189,35 @@ int main(int argc, char** argv) {
+                                            : "STRATA_MTP_STAGE0=1 asks for it");
+         }
+     }
++    // STRATA_SPLIT_ASYNC_COMMIT=1 (opt-in): on a layer split across GPUs every stage queues its commit graph without a
++    // host wait (Verifier::set_split_commit_async), as one GPU always does.  Decided here, once --pipeline-windows is
++    // settled (that loop has its own commits).  Unset: set_commit_async(!multi_gpu) above stands, byte-identical.
++    {
++        static const bool split_async_asked = [] {
++            const char* v = std::getenv("STRATA_SPLIT_ASYNC_COMMIT");
++            return v != nullptr && v[0] == '1';
++        }();
++        if (split_async_asked) {
++            const char* off = !multi_gpu ? "it needs a layer split across GPUs"
++                            : o.pipeline_windows > 0 ? "--pipeline-windows has its own commits"
++                            : std::getenv("STRATA_COMMIT_SYNC") != nullptr ? "STRATA_COMMIT_SYNC is set"
++                            : o.peer_device >= 0 ? "not with --peer-device (untested)"
++                            : o.draft == "dflash2" ? "not with --draft dflash2 (untested)"
++                            : o.batch != 0 ? "not with --batch slots (untested)"
++#ifdef STRATA_WITH_LOOP
++                            : strata::kernels::loop_adapter().loaded() ? "not with --loop-adapter (untested)"
++#endif
++                            : nullptr;
++            if (off != nullptr) {
++                std::fprintf(stderr, "strata generate: STRATA_SPLIT_ASYNC_COMMIT=1 is off: %s\n", off);
++            } else {
++                strata::core::Verifier::set_commit_async(true);
++                strata::core::Verifier::set_split_commit_async(true);
++                std::fprintf(stderr, "strata generate: STRATA_SPLIT_ASYNC_COMMIT=1: every layer-split stage queues its commit "
++                                     "without a host wait (STRATA_COMMIT_SYNC=1 restores the wait)\n");
++            }
++        }
++    }
+     // ---- layer split across GPUs: each later stage's own copy of the dense weights, its session and (the last) the
+     // head, made on its device before the host arena is mapped (as the drafter below, for the same WDDM reason)
+     std::vector<std::unique_ptr<GpuStage>> stages;
+@@ -14150,11 +14179,13 @@ int main(int argc, char** argv) {
+                                          : strata::kernels::kVerifyNarrowT;
+             const size_t hb = (size_t) hrows * (size_t) strata::core::Verifier::handoff_floats(g) * sizeof(float);
+             std::vector<float*> hand((size_t) n_stages - 1, nullptr);
++            std::string handoff_report;   // one line after the loop: per boundary, P2P VRAM or mapped host memory, and why
+             for (size_t si = 0; si < hand.size(); ++si) {
+                 float*& h = hand[si];
+                 const int dev_from = si == 0 ? strata::core::primary_device() : stages[si - 1]->dev;
+                 const int dev_to = split_same ? dev_from : stages[si]->dev;
+                 bool p2p_allocated = false;
++                std::string why_host;
+                 // STRATA_P2P_HANDOFF=1 (opt-in; #6023 did it whenever two cards can reach each other): the hand-off buffer sits in
+                 // the next stage's VRAM and the stage before writes it over P2P; unset, it is pinned host memory as before
+                 static const bool p2p_handoff = [] {
+@@ -14183,10 +14214,35 @@ int main(int argc, char** argv) {
+                             } else {
+                                 cudaGetLastError();
+                                 if (h != nullptr) { cudaFree(h); h = nullptr; }
++                                why_host = "cudaMalloc on the next card failed";
+                             }
++                        } else {
++                            (void) cudaGetLastError();   // (a failed enable must not stay pending for the next kernel wrapper)
++                            why_host = std::string("cudaDeviceEnablePeerAccess failed: ") +
++                                       cudaGetErrorString(e0 != cudaSuccess ? e0 : e1);
+                         }
++                    } else {
++                        (void) cudaGetLastError();
++                        why_host = "cudaDeviceCanAccessPeer: " + std::to_string(can01) + " forward, " + std::to_string(can10) + " back";
+                     }
+-                }
++                } else if (split_same || dev_from == dev_to) {
++                    why_host = "one GPU";
++                } else {
++                    // STRATA_P2P_HANDOFF unset: only ask (a query, nothing is enabled) whether it could go over P2P
++                    int can01 = 0, can10 = 0;
++                    const bool q = cudaDeviceCanAccessPeer(&can01, dev_from, dev_to) == cudaSuccess &&
++                                   cudaDeviceCanAccessPeer(&can10, dev_to, dev_from) == cudaSuccess;
++                    if (!q) (void) cudaGetLastError();
++                    std::string pa = "unknown";
++                    if (q) pa = can01 && can10 ? std::string("possible both ways")
++                                               : "not possible (" + std::to_string(can01) + " forward, " + std::to_string(can10) + " back)";
++                    why_host = "STRATA_P2P_HANDOFF unset; peer access " + pa;
++                }
++                handoff_report += (si == 0 ? "" : "; ") + std::string("CUDA") + std::to_string(dev_from) + "->CUDA" +
++                                  std::to_string(dev_to) + ": " +
++                                  (p2p_allocated ? std::string("P2P (in CUDA") + std::to_string(dev_to) +
++                                                       "'s VRAM, written over peer access; enable both ways OK)"
++                                                 : "mapped host memory (" + why_host + ")");
+                 if (!p2p_allocated) {
+                     float* hh = nullptr;
+                     if (cudaHostAlloc((void**) &hh, hb, cudaHostAllocMapped | cudaHostAllocPortable) != cudaSuccess ||
+@@ -14197,6 +14253,7 @@ int main(int argc, char** argv) {
+                     std::memset(hh, 0, hb);
+                 }
+             }
++            std::fprintf(stderr, "strata generate: layer-split hand-off: %s\n", handoff_report.c_str());
+             // STRATA_SPLIT_OVERLAP=1 (opt-in; measured on 2x RX 7900 XTX only): a ready word per hand-off, raised by the
+             // writing stage's GPU, so the next stage's window is launched early and the host never syncs between
+             // stages (Verifier::set_handoff_flags).  Not for --split-device 0 (both stages on one GPU).

@@ -1,0 +1,63 @@
+diff --git a/engine/include/strata/prefill/share_rules.hpp b/engine/include/strata/prefill/share_rules.hpp
+index e7fc681..abdc1f2 100644
+--- a/engine/include/strata/prefill/share_rules.hpp
++++ b/engine/include/strata/prefill/share_rules.hpp
+@@ -113,6 +113,8 @@ inline constexpr bool kSplitShareDefault = true;
+ constexpr bool default_share_layout(int later_stages, bool multi_gpu, int env, bool cuda = true) {
+     if (later_stages == 0 && !multi_gpu) return true;
+     if (later_stages == 1 && multi_gpu && cuda) return env < 0 ? kSplitShareDefault : env != 0;
++    // CL-008 (claude_support, opt-in): three cards (two later stages) only with STRATA_SPLIT_CPU_SHARE=1; unset stays off as before.
++    if (later_stages == 2 && multi_gpu && cuda) return env > 0;
+     return false;
+ }
+ constexpr int split_share_env_of(const char* v) { return v == nullptr || v[0] == '\0' ? -1 : (v[0] == '0' ? 0 : 1); }
+diff --git a/engine/src/program/generate.cpp b/engine/src/program/generate.cpp
+index 90e75c6..e697b59 100644
+--- a/engine/src/program/generate.cpp
++++ b/engine/src/program/generate.cpp
+@@ -8458,9 +8458,30 @@ int main(int argc, char** argv) {
+             return 1;
+         }
+         const bool last = i + 1 == stages.size();
++        // CL-003 (claude_support, opt-in): STRATA_SPLIT_HEAD_PEER=<CUDA ordinal> together with STRATA_PEER_HEAD_SPLIT=1
++        // gives NativeHead::load another card of this run (the primary CUDA0 or another split stage) as its peer, so the
++        // output head's second half runs there while the last stage computes the first half (decode: that card is idle
++        // during the head). The ordinal is the CUDA one of this process (after the UUID mask). Unset: -1, as before.
++        int head_peer = -1;
++        if (last) {
++            if (const char* hp = std::getenv("STRATA_SPLIT_HEAD_PEER"); hp != nullptr && hp[0] != '\0') {
++                const int d = std::atoi(hp);
++                int n_dev = 0;
++                if (cudaGetDeviceCount(&n_dev) != cudaSuccess) { (void) cudaGetLastError(); n_dev = 0; }
++                if (d >= 0 && d < n_dev && d != st.dev) {
++                    head_peer = d;
++                    std::fprintf(stderr, "strata generate: layer split: STRATA_SPLIT_HEAD_PEER=%d -> output head of CUDA%d "
++                                         "split with peer CUDA%d (needs STRATA_PEER_HEAD_SPLIT=1; only greedy windows "
++                                         "avoid the logits copy)\n", d, st.dev, head_peer);
++                } else {
++                    std::fprintf(stderr, "strata generate: layer split: STRATA_SPLIT_HEAD_PEER=%s ignored (needs a CUDA "
++                                         "ordinal of this run other than CUDA%d, %d visible)\n", hp, st.dev, n_dev);
++                }
++            }
++        }
+         const strata::core::WeightRef* wo_s = st.wt.find("output.weight");
+         if (wo_s == nullptr ||
+-            (last && !o.native_head_gguf.empty() && !st.head.load(o.native_head_shards, g.n_embd, wo_s->ne1, err))) {
++            (last && !o.native_head_gguf.empty() && !st.head.load(o.native_head_shards, g.n_embd, wo_s->ne1, err, head_peer))) {
+             std::fprintf(stderr, "strata generate: layer split, CUDA%d head: %s%s\n", st.dev,
+                          wo_s == nullptr ? "output.weight is missing" : err.c_str(),
+                          wo_s == nullptr ? "" : vram_free_note().c_str());
+diff --git a/engine/tests/prefill/share_rules_test.cpp b/engine/tests/prefill/share_rules_test.cpp
+index 4ceaa80..3e52caf 100644
+--- a/engine/tests/prefill/share_rules_test.cpp
++++ b/engine/tests/prefill/share_rules_test.cpp
+@@ -32,7 +32,8 @@ int main() {
+         CHECK(default_share_layout(0, false, -1) && default_share_layout(0, false, 0) && default_share_layout(0, false, 1));   // one card: STRATA_SPLIT_CPU_SHARE is not read
+         CHECK(default_share_layout(1, true, -1) == kSplitShareDefault);                                                       // two cards, the switch unset
+         CHECK(!default_share_layout(1, true, 0) && default_share_layout(1, true, 1));                                          // the switch both ways
+-        CHECK(!default_share_layout(2, true, -1) && !default_share_layout(2, true, 1) && !default_share_layout(3, true, 1));  // three and four cards: not measured, never armed by default
++        CHECK(!default_share_layout(2, true, -1) && !default_share_layout(2, true, 0) && !default_share_layout(3, true, 1));  // three and four cards: not measured, never armed by default
++        CHECK(default_share_layout(2, true, 1));  // CL-008: three cards only with STRATA_SPLIT_CPU_SHARE=1
+         CHECK(!default_share_layout(1, true, -1, false) && !default_share_layout(1, true, 1, false) && default_share_layout(0, false, -1, false));   // HIP / SYCL: the split stays off, one card as before
+         CHECK(!default_share_layout(1, false, 1) && !default_share_layout(0, true, 1));                                        // helper caches (no layer split) and an inconsistent split: off
+         CHECK(split_share_env_of(nullptr) == -1 && split_share_env_of("") == -1 && split_share_env_of("0") == 0 && split_share_env_of("1") == 1 && split_share_env_of("on") == 1);

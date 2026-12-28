@@ -1,0 +1,51 @@
+--- a/engine/src/core/verify.cpp	2026-12-24 04:53:39.704215374 +0000
++++ b/engine/src/core/verify.cpp	2026-12-24 04:54:05.378933977 +0000
+@@ -5042,6 +5042,35 @@
+         strata_store_fence();
+         ms_host += ms_since(tp);
+     }
++    // CL-017f (claude_support, opt-in STRATA_PLE_GATHER_ASYNC=1): with the default late PLE flag (mode 0) the host gathered
++    // the window's PLE rows only after cudaGraphLaunch returned, and that call can block for ~2 ms on CUDA0 (E198/E209),
++    // while layer 0 spins on the flag.  Here a helper thread gathers during the launch call; the flag still goes up on
++    // this thread, after the join, at the same place as before (the ar_on() branch below).  Unset: unchanged.
++    struct PleGatherAsync {
++        std::thread th;
++        bool ok = true;
++        std::string err;
++        bool active() const { return th.joinable(); }
++        bool join(std::string& e) {
++            if (th.joinable()) th.join();
++            if (!ok) e = err;
++            return ok;
++        }
++        ~PleGatherAsync() { if (th.joinable()) th.join(); }
++    } ple_async;
++    static const bool ple_gather_async_on = [] {
++        const bool on = env_on("STRATA_PLE_GATHER_ASYNC");
++        if (on) std::fprintf(stderr, "strata verify: CL-017f STRATA_PLE_GATHER_ASYNC=1: PLE rows gathered on a helper thread during the launch\n");
++        return on;
++    }();
++    if (ple_gather_async_on && !pre && ar_on() && !test_stall && !flag_raised && !peer_autonomous_ && do_ple) {
++        const uint32_t* const ple_rows_p = ple_rows;
++        ple_async.th = std::thread([&ple_async, &ss, ple_rows_p, T, this] {
++            ple_async.ok = ss.ple.table->gather_batch(ple_rows_p, (size_t) T, h_ple_, ple_async.err);
++            std::atomic_thread_fence(std::memory_order_seq_cst);
++            strata_store_fence();
++        });
++    }
+     static const bool probe_on = env_on("STRATA_LAUNCH_PROBE");
+     static std::atomic<int> probe_count{0};
+     const int probe_idx = probe_on && !pre ? probe_count.fetch_add(1) : -1;
+@@ -5207,6 +5236,12 @@
+     if (ar_on() && !test_stall) {
+         if (flag_raised) {
+             // up before the launch (early_ple_flag_mode)
++        } else if (ple_async.active()) {
++            const Clock::time_point tp = Clock::now();
++            if (!ple_async.join(err)) return false;
++            std::atomic_thread_fence(std::memory_order_seq_cst);
++            *flag = 1;
++            ms_host += ms_since(tp);
+         } else if (do_ple) {
+             const Clock::time_point tp = Clock::now();
+             if (!ss.ple.table->gather_batch(ple_rows, (size_t) T, h_ple_, err)) return false;

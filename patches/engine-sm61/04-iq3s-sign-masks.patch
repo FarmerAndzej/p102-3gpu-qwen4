@@ -1,0 +1,55 @@
+diff --git a/engine/src/kernels/cuda/iq_kernels.cu b/engine/src/kernels/cuda/iq_kernels.cu
+index 961924f..c3c6b60 100644
+--- a/engine/src/kernels/cuda/iq_kernels.cu
++++ b/engine/src/kernels/cuda/iq_kernels.cu
+@@ -1271,7 +1271,9 @@ template<> struct Split<21> {   // IQ3_S
+             if constexpr (STAGE_GRID) {
+                 // The staged tables hold the byte masks of a sign byte's bits 0-3 and 4-7; every iq3s_grid byte is
+                 // odd, so (g ^ mask) + (mask & 0x01010101) negates the masked bytes with no carry into the next.
+-                const uint32_t ml = s_grid[512 + signs_packed_8[l0 / 2]], mh = s_grid[768 + signs_packed_8[l0 / 2]];
++                // Only 16 different byte masks. The first 16 entries also match older full tables.
++                const uint32_t sb = signs_packed_8[l0 / 2];
++                const uint32_t ml = s_grid[512 + (sb & 15u)], mh = s_grid[512 + (sb >> 4)];
+                 r.g[l0 + 0] = (int) (((uint32_t) grid_pos.x ^ ml) + (ml & 0x01010101u));
+                 r.g[l0 + 1] = (int) (((uint32_t) grid_pos.y ^ mh) + (mh & 0x01010101u));
+             } else {
+@@ -6676,7 +6678,7 @@ __global__ void __launch_bounds__(NT) native_down_lds_kernel(const unsigned long
+     static_assert(NT == 256 || (NT == 512 && (TD == 8 || TD == 12 || TD == 13 || TD == 14)), "native_down_lds_kernel: NT = 512 is for the K-quant and Q8_0 formats");
+     constexpr int kWarps = NT / 32;
+     constexpr bool kStageSplit = (TD == 16 || TD == 17 || TD == 18 || TD == 21 || TD == 22);
+-    constexpr int kGridN = (TD == 22) ? 2048 : (TD == 17 || TD == 21) ? 1024 : (TD == 16 || TD == 18) ? 512 : 1;
++    constexpr int kGridN = (TD == 22) ? 2048 : TD == 21 ? 528 : TD == 17 ? 1024 : (TD == 16 || TD == 18) ? 512 : 1;
+     __shared__ uint32_t sgrid[kGridN];
+     extern __shared__ int sh_raw[];   // LDS_NT entries x hb blocks of q8_1
+     const int g = blockIdx.y;
+@@ -6696,8 +6698,7 @@ __global__ void __launch_bounds__(NT) native_down_lds_kernel(const unsigned long
+         stage_iq3xxs_masks(sgrid, tid, 256);
+     } else if constexpr (TD == 21) {
+         for (int i = tid; i < 512; i += 256) sgrid[i] = iq3s_grid[i];
+-        sgrid[512 + tid] = (uint32_t) nib_mask((uint32_t) tid);
+-        sgrid[768 + tid] = (uint32_t) nib_mask((uint32_t) tid >> 4);
++        if (tid < 16) sgrid[512 + tid] = (uint32_t) nib_mask((uint32_t) tid);
+     }
+     const uint8_t* blob = (const uint8_t*) grp_ptr[g];
+     const float sd = (TD == 40 && L.tail_off) ? ld_tail_f32(blob, L.tail_off, 2) : 1.0f;
+@@ -6971,8 +6972,8 @@ __global__ void __launch_bounds__(NT) native_gu_fused_kernel(const unsigned long
+     constexpr bool kHasGrid = (TG == 16 || TG == 17 || TG == 18 || TG == 21 || TG == 22);
+     static_assert(NT == 256 || (NT == 512 && !kHasGrid && TG != 40), "native_gu_fused_kernel: NT = 512 is for the K-quant and Q8_0 formats");
+     constexpr int kWarps = NT / 32, kPasses = 32 / kWarps;
+-    // Split-bank u32 grid (IQ2_XXS=512, IQ2_XS=1024, IQ2_S=2048); IQ3_XXS=512, IQ3_S=1024 with staged sign masks.
+-    constexpr int kGridN = kHasGrid ? (TG == 22 ? 2048 : (TG == 17 || TG == 21) ? 1024 : 512) : 1;
++    // Split-bank u32 grid (IQ2_XXS=512, IQ2_XS=1024, IQ2_S=2048); IQ3_XXS=512, IQ3_S=528 with staged sign masks.
++    constexpr int kGridN = kHasGrid ? (TG == 22 ? 2048 : TG == 21 ? 528 : TG == 17 ? 1024 : 512) : 1;
+     __shared__ uint32_t sgrid[kGridN];
+     __shared__ float res[LDS_NT][64];
+     extern __shared__ int sx_raw[];
+@@ -6993,8 +6994,7 @@ __global__ void __launch_bounds__(NT) native_gu_fused_kernel(const unsigned long
+         stage_iq3xxs_masks(sgrid, tid, 256);
+     } else if constexpr (TG == 21) {
+         for (int i = tid; i < 512; i += 256) sgrid[i] = iq3s_grid[i];
+-        sgrid[512 + tid] = (uint32_t) nib_mask((uint32_t) tid);
+-        sgrid[768 + tid] = (uint32_t) nib_mask((uint32_t) tid >> 4);
++        if (tid < 16) sgrid[512 + tid] = (uint32_t) nib_mask((uint32_t) tid);
+     }
+     const uint8_t* blob = (const uint8_t*) grp_ptr[g];
+     const float s_gate = (TG == 40 && L.tail_off) ? ld_tail_f32(blob, L.tail_off, 0) : 1.0f;

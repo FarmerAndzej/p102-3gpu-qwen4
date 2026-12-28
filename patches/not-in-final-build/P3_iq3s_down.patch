@@ -1,0 +1,44 @@
+diff --git a/engine/src/kernels/cuda/i8_expert.cuh b/engine/src/kernels/cuda/i8_expert.cuh
+--- a/engine/src/kernels/cuda/i8_expert.cuh
++++ b/engine/src/kernels/cuda/i8_expert.cuh
+@@ -60,7 +60,7 @@
+ __host__ __device__ constexpr bool i8_sign_type(int t) { return t == 16 || t == 17 || t == 18 || t == 21 || t == 22; }
+ __host__ __device__ constexpr bool i8_gu_type(int t) { return t == 16 || t == 17 || t == 18 || t == 19 || t == 21 || t == 22 || t == 23 || t == 29 || t == 42 || t == 12 || t == 13 || t == 14 || t == 8; }   // (42: the Q2_0 pack gate/up; 8: Q8_0 gate/up of the Qwen3.6 Q8_0 set and the one Q8_0 layer of UD-Q6_K_XL)
+ #ifdef STRATA_Q4_OPT   // qwen4-opt: Q4_K down (type 12, UD-IQ4_XS / UD-IQ4_NL of Qwen4-35B-A3B) in the q4_lite build only
+-__host__ __device__ constexpr bool i8_d_type(int t) { return t == 12 || t == 20 || t == 42 || t == 6 || t == 8 || t == 7 || t == 13 || t == 14; }
++__host__ __device__ constexpr bool i8_d_type(int t) { return t == 21 || t == 12 || t == 20 || t == 42 || t == 6 || t == 8 || t == 7 || t == 13 || t == 14; }
+ #else
+ __host__ __device__ constexpr bool i8_d_type(int t) { return t == 20 || t == 42 || t == 6 || t == 8 || t == 7 || t == 13 || t == 14; }
+ #endif   // (13, 14: Q5_K / Q6_K down of UD-Q4_K_XL; n_ff must be a whole number of 256-value super-blocks, native_expert_i8_supported)
+@@ -1240,7 +1240,7 @@
+                      gu == 19 ? i8_sm<19>(tm, gg) : gu == 29 ? i8_sm<29>(tm, gg) : gu == 42 ? i8_sm<42>(tm, gg) : gu == 12 ? i8_sm<12>(tm, gg) : gu == 13 ? i8_sm<13>(tm, gg) : gu == 14 ? i8_sm<14>(tm, gg) :
+                      gu == 8 ? i8_sm<8>(tm, gg) : i8_sm<22>(tm, gg);
+ #ifdef STRATA_Q4_OPT
+-    const size_t b = dt == 20 ? i8_sm<20>(tm, gg) : dt == 6 ? i8_sm<6>(tm, gg) : dt == 8 ? i8_sm<8>(tm, gg) : dt == 7 ? i8_sm<7>(tm, gg) : dt == 12 ? i8_sm<12>(tm, gg) : dt == 13 ? i8_sm<13>(tm, gg) :
++    const size_t b = dt == 21 ? i8_sm<21>(tm, gg) : dt == 20 ? i8_sm<20>(tm, gg) : dt == 6 ? i8_sm<6>(tm, gg) : dt == 8 ? i8_sm<8>(tm, gg) : dt == 7 ? i8_sm<7>(tm, gg) : dt == 12 ? i8_sm<12>(tm, gg) : dt == 13 ? i8_sm<13>(tm, gg) :
+                      dt == 14 ? i8_sm<14>(tm, gg) : i8_sm<42>(tm, gg);
+ #else
+     const size_t b = dt == 20 ? i8_sm<20>(tm, gg) : dt == 6 ? i8_sm<6>(tm, gg) : dt == 8 ? i8_sm<8>(tm, gg) : dt == 7 ? i8_sm<7>(tm, gg) : dt == 13 ? i8_sm<13>(tm, gg) :
+diff --git a/engine/src/kernels/cuda/iq_kernels.cu b/engine/src/kernels/cuda/iq_kernels.cu
+--- a/engine/src/kernels/cuda/iq_kernels.cu
++++ b/engine/src/kernels/cuda/iq_kernels.cu
+@@ -7356,6 +7356,11 @@
+ #else
+     const bool q4_d12_ok = strata::core::q4_opt_lossy();
+ #endif
++    // Experimental GSQ prefill only. Keep the production path unless explicitly requested.
++    if (L.d_type == 21) {
++        const char* opt = std::getenv("STRATA_P102_IQ3S_DOWN");
++        if (!opt || opt[0] != '1' || opt[1] != 0 || !q4_d12_ok || L.n_ff % 256 != 0) return false;
++    }
+     return i8_gu_type(L.gu_type) && i8_d_type(L.d_type) && (L.d_type != 12 || q4_d12_ok) && !L.gu_nib && L.tail_off == 0 && L.had_block == 0 && L.n_embd % 256 == 0 &&
+            L.n_ff % 128 == 0 && ((L.d_type != 12 && L.d_type != 13 && L.d_type != 14) || L.n_ff % 256 == 0) && L.n_embd % 64 == 0 && L.bytes < ((size_t) 1 << 32) &&   // 32-bit byte offsets inside one expert's blob
+ #else
+@@ -7477,6 +7482,7 @@
+     else if (L.d_type == 8) i8_launch<8, false>(tm, a, s);
+     else if (L.d_type == 7) i8_launch<7, false>(tm, a, s);
+ #ifdef STRATA_Q4_OPT
++    else if (L.d_type == 21) i8_launch<21, false>(tm, a, s);
+     else if (L.d_type == 12) i8_launch<12, false>(tm, a, s);   // qwen4-opt: Q4_K down
+ #endif
+     else if (L.d_type == 13) i8_launch<13, false>(tm, a, s);

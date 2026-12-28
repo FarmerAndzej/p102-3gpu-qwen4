@@ -1,0 +1,548 @@
+diff --git a/engine/cmake/strata_gpu_engine.cmake b/engine/cmake/strata_gpu_engine.cmake
+index 1729c05..d937099 100644
+--- a/engine/cmake/strata_gpu_engine.cmake
++++ b/engine/cmake/strata_gpu_engine.cmake
+@@ -1099,6 +1099,11 @@ if(STRATA_ENABLE_CUDA OR STRATA_ENABLE_HIP)
+   target_link_libraries(spec_verify_parity PRIVATE strata_kernels ${_strata_gpu_runtime_target})
+   add_test(NAME spec_verify_parity COMMAND spec_verify_parity)
+   set_tests_properties(spec_verify_parity PROPERTIES ENVIRONMENT "STRATA_OLD_SAMPLER=0;STRATA_SAMPLER_ONE_BLOCK=0")
++  add_executable(split_head_topk_parity src/kernels/split_head_topk_parity.cpp)
++  target_include_directories(split_head_topk_parity PRIVATE ${_strata_gpu_include_directories})
++  target_link_libraries(split_head_topk_parity PRIVATE strata_kernels ${_strata_gpu_runtime_target})
++  add_test(NAME split_head_topk_parity COMMAND split_head_topk_parity)
++  set_tests_properties(split_head_topk_parity PROPERTIES ENVIRONMENT "STRATA_OLD_SAMPLER=0;STRATA_SAMPLER_ONE_BLOCK=0")
+   # the explicit mu / NULL verifier of the gated proposal (STRATA_SPEC_PROB=1, pick gate) against a CPU oracle
+   add_executable(spec_proposal_parity src/kernels/spec_proposal_parity.cpp)
+   target_include_directories(spec_proposal_parity PRIVATE ${_strata_gpu_include_directories})
+diff --git a/engine/include/strata/core/native_head.hpp b/engine/include/strata/core/native_head.hpp
+index ea4588d..43e691d 100644
+--- a/engine/include/strata/core/native_head.hpp
++++ b/engine/include/strata/core/native_head.hpp
+@@ -1,5 +1,6 @@
+ #pragma once
+ 
++#include "strata/kernels/sampler.hpp"
+ #include <cstddef>
+ #include <cstdint>
+ #include <string>
+@@ -53,6 +54,12 @@ public:
+     void run_verify_split(const void* xq, void* xil, float* head_logits_dev0, int h0, int HT, bool use_il,
+                           void* arg_scratch0, int32_t* m_out_row, uint32_t* m_nf_row, void* stream0) const;
+     void materialize_logits(float* head_logits_dev0, int T, void* stream0) const;
++    /// CL-003 stage 2: the peer's half of a split head reduced to its top-k lists (the split sampler's stage 1,
++    /// ids offset by split_rows0()) and copied into `cand_dev0` at blocks [split_cand_blocks(rows0), n_blocks) of
++    /// each of the T rows; `stream0` then waits for them.  `hist_dev0` (device 0, P2P) is the penalty history,
++    /// (T, hist_len).  False: nothing queued, gather the logits instead.
++    bool peer_topk(int T, const strata::kernels::SamplerParams& p, const int32_t* hist_dev0, int hist_len,
++                   void* cand_dev0, int n_blocks, void* stream0) const;
+ 
+ private:
+     void* weights_ = nullptr;
+@@ -75,6 +82,10 @@ private:
+     float *max_val0_ = nullptr, *max_val1_ = nullptr, *peer_max_val_ = nullptr;
+     int32_t *max_idx0_ = nullptr, *max_idx1_ = nullptr, *peer_max_idx_ = nullptr;
+     uint32_t *nf1_ = nullptr, *peer_nf_ = nullptr;
++    mutable void* peer_cand_ = nullptr;        // CL-003 stage 2, on the peer: (T, n_blocks, k) int2 lists
++    mutable size_t peer_cand_bytes_ = 0;
++    mutable int32_t* peer_hist_ = nullptr;     // the penalty history, copied from device 0 for the peer's lists
++    mutable size_t peer_hist_bytes_ = 0;
+ };
+ 
+ /// Plan v0.3 P6: `token_embd.weight` in its GGUF form (the IQ model files), in mapped pinned host memory: a row
+diff --git a/engine/include/strata/core/verify.hpp b/engine/include/strata/core/verify.hpp
+index f84ee01..45b34bc 100644
+--- a/engine/include/strata/core/verify.hpp
++++ b/engine/include/strata/core/verify.hpp
+@@ -786,6 +786,7 @@ private:
+     const NativeHead* head_ = nullptr;
+     mutable bool split_logits_materialized_ = false;
+     void ensure_full_logits(int T, bool sync) const;
++    bool split_head_topk(int T, const strata::kernels::SamplerParams& sp, strata::kernels::SplitHeadCand& sh) const;
+     int max_t_ = 0;
+     float* ple_key_ = nullptr;   ///< STRATA_PLE_BATCH: the window rows' PLE key / value projections
+     float* ple_val_ = nullptr;
+diff --git a/engine/include/strata/kernels/sampler.hpp b/engine/include/strata/kernels/sampler.hpp
+index 580d13a..2f348e1 100644
+--- a/engine/include/strata/kernels/sampler.hpp
++++ b/engine/include/strata/kernels/sampler.hpp
+@@ -94,6 +94,24 @@ void spec_draft_sample(float* logits, int nv, const int32_t* sub_to_id, const in
+ bool sample_tokens_spec(const float* logits, int n_tokens, int n_vocab, const int* history, int history_len,
+                         const SamplerParams& p, const int32_t* dtok, const int32_t* qbuf, int n_q, int* out,
+                         void* stream);
++// CL-003 stage 2 (a split output head, NativeHead::peer_topk): `logits_local` holds ids [0, rows0) at a row
++// stride of rows0; `cand` (split_cand_scratch, this stream) already holds the peer's lists at blocks
++// [split_cand_blocks(rows0), n_blocks) of every row.  The pick is the one sample_tokens (spec = false) or
++// sample_tokens_spec (spec = true) makes over the whole row.  False (nothing launched): use the gathered logits.
++struct SplitHeadCand {
++    int rows0 = 0;
++    int n_blocks = 0;
++    void* cand = nullptr;
++};
++int split_cand_k(const SamplerParams& p, int n_vocab);
++int split_cand_blocks(int n);
++void* split_cand_scratch(void* stream, int n_tokens, int n_blocks);   // null: the split sampler cannot run here
++bool split_cand_part(const float* logits, int row_stride, int n_local, int id_base, int n_vocab, const int* history,
++                     int history_len, const SamplerParams& p, int n_tokens, int n_blocks, int block_base, void* cand,
++                     void* stream);
++bool sample_tokens_split(const float* logits_local, int n_tokens, int n_vocab, const int* history, int history_len,
++                         const SamplerParams& p, const SplitHeadCand& sh, const int32_t* dtok, const int32_t* qbuf,
++                         int n_q, bool spec, int* out, void* stream);
+ // Explicit gated measure: rows<n_q use mu; n_q==n_tokens means a NULL tail.
+ // n_q == 0 permits null qbuf: point-only rows, or plain sampling for T1.
+ // Same device-buffer layout as sample_tokens_spec. False is a hard failure:
+diff --git a/engine/src/core/native_head.cpp b/engine/src/core/native_head.cpp
+index 7a59bd4..eb39098 100644
+--- a/engine/src/core/native_head.cpp
++++ b/engine/src/core/native_head.cpp
+@@ -56,6 +56,8 @@ void NativeHead::unload() {
+         if (peer_max_val_) cudaFree(peer_max_val_);
+         if (peer_max_idx_) cudaFree(peer_max_idx_);
+         if (peer_nf_) cudaFree(peer_nf_);
++        if (peer_cand_) cudaFree(peer_cand_);
++        if (peer_hist_) cudaFree(peer_hist_);
+         (void) cudaGetLastError();
+     }
+     if (device_ >= 0) {
+@@ -89,6 +91,9 @@ void NativeHead::unload() {
+     peer_logits_ = max_val0_ = max_val1_ = peer_max_val_ = nullptr;
+     max_idx0_ = max_idx1_ = peer_max_idx_ = nullptr;
+     nf1_ = peer_nf_ = nullptr;
++    peer_cand_ = nullptr;
++    peer_hist_ = nullptr;
++    peer_cand_bytes_ = peer_hist_bytes_ = 0;
+     bytes_ = 0;
+     n_in_ = n_out_ = 0;
+     type_ = -1;
+@@ -501,6 +506,63 @@ void NativeHead::materialize_logits(float* head_logits_dev0, int T, void* stream
+     }
+ }
+ 
++bool NativeHead::peer_topk(int T, const strata::kernels::SamplerParams& p, const int32_t* hist_dev0, int hist_len,
++                           void* cand_dev0, int n_blocks, void* stream0) const {
++    namespace K = strata::kernels;
++    if (!is_split() || cand_dev0 == nullptr || T <= 0 || T > max_split_t_ || p.logit_bias != nullptr) return false;
++    const int nb0 = K::split_cand_blocks(split_rows0_), nb1 = K::split_cand_blocks(split_rows1_);
++    if (nb0 + nb1 != n_blocks) return false;
++    const bool pen = p.penalty_last_n > 0;
++    if (pen && (hist_dev0 == nullptr || hist_len <= 0)) return false;
++    const int k = K::split_cand_k(p, n_out_);
++    const size_t row_b = (size_t) n_blocks * (size_t) k * 8u;   // int2
++    auto cs0 = static_cast<cudaStream_t>(stream0);
++    auto ps = static_cast<cudaStream_t>(peer_stream_);
++    // the window's history and the (already joined) head: everything stream0 queued so far
++    if (cudaEventRecord((cudaEvent_t) ev_in_, cs0) != cudaSuccess) { (void) cudaGetLastError(); return false; }
++    {
++        ScopedDev on1(peer_device_);
++        const size_t cand_need = (size_t) max_split_t_ * row_b;
++        if (peer_cand_bytes_ < cand_need) {
++            if (peer_cand_) cudaFree(peer_cand_);
++            peer_cand_ = nullptr;
++            peer_cand_bytes_ = 0;
++            if (cudaMalloc(&peer_cand_, cand_need) != cudaSuccess) { (void) cudaGetLastError(); peer_cand_ = nullptr; return false; }
++            peer_cand_bytes_ = cand_need;
++        }
++        const size_t hist_need = pen ? (size_t) T * (size_t) hist_len * sizeof(int32_t) : 0;
++        if (pen && peer_hist_bytes_ < hist_need) {
++            if (peer_hist_) cudaFree(peer_hist_);
++            peer_hist_ = nullptr;
++            peer_hist_bytes_ = 0;
++            const size_t cap = (size_t) max_split_t_ * (size_t) hist_len * sizeof(int32_t);
++            if (cudaMalloc((void**) &peer_hist_, cap) != cudaSuccess) { (void) cudaGetLastError(); peer_hist_ = nullptr; return false; }
++            peer_hist_bytes_ = cap;
++        }
++        if (cudaStreamWaitEvent(ps, (cudaEvent_t) ev_in_, 0) != cudaSuccess) { (void) cudaGetLastError(); return false; }
++        if (pen && cudaMemcpyAsync(peer_hist_, hist_dev0, hist_need, cudaMemcpyDefault, ps) != cudaSuccess) {
++            (void) cudaGetLastError();
++            return false;
++        }
++        if (!K::split_cand_part(peer_logits_, split_rows1_, split_rows1_, split_rows0_, n_out_, pen ? peer_hist_ : nullptr,
++                                pen ? hist_len : 0, p, T, n_blocks, nb0, peer_cand_, ps)) {
++            (void) cudaGetLastError();
++            return false;   // nothing reaches cand_dev0; the caller gathers the logits
++        }
++        // the peer's lists of each row: nb1 x k entries, ~5 KB at top_k 20 (cudaMemcpy2DAsync would be one call)
++        const size_t off = (size_t) nb0 * (size_t) k * 8u, len = (size_t) nb1 * (size_t) k * 8u;
++        for (int t = 0; t < T; ++t) {
++            if (cudaMemcpyAsync(static_cast<uint8_t*>(cand_dev0) + (size_t) t * row_b + off,
++                                static_cast<const uint8_t*>(peer_cand_) + (size_t) t * row_b + off, len, cudaMemcpyDefault,
++                                ps) != cudaSuccess)
++                throw std::runtime_error("peer_topk: the candidate copy failed");   // part queued: no clean fallback
++        }
++        if (cudaEventRecord((cudaEvent_t) ev_done_, ps) != cudaSuccess) throw std::runtime_error("peer_topk: ev_done");
++    }
++    if (cudaStreamWaitEvent(cs0, (cudaEvent_t) ev_done_, 0) != cudaSuccess) throw std::runtime_error("peer_topk: join");
++    return true;
++}
++
+ // ================================ plan v0.3 P6: THE NATIVE EMBEDDING ================================
+ 
+ namespace {
+diff --git a/engine/src/core/verify.cpp b/engine/src/core/verify.cpp
+index c06f159..8ef148d 100644
+--- a/engine/src/core/verify.cpp
++++ b/engine/src/core/verify.cpp
+@@ -5442,10 +5442,16 @@ bool Verifier::run(int T, const int32_t* tokens, int64_t pos0, PoolMultiFn pool,
+     }
+     const bool sampled = !sampling_.greedy && sampling_.temperature > 0.0f;
+     if (head_sampling_ && (sampled || hist_d_ != nullptr || sampling_.logit_bias != nullptr)) {
+-        ensure_full_logits(T, false);
+-        ensure_head_logits(T);
+         SamplerParams sp = sampling_;
+         sp.counter = (uint64_t) pos0;
++        // CL-003 stage 2: a split head's sampled window takes the peer's top-k lists, not its half of the logits
++        // (STRATA_SPLIT_HEAD_TOPK=0: the gathered logits, as before).  The proposal measure keeps the gather.
++        strata::kernels::SplitHeadCand sh{};
++        const bool sh_ok = sampled && !measure && split_head_topk(T, sp, sh);
++        if (!sh_ok) {
++            ensure_full_logits(T, false);
++            ensure_head_logits(T);
++        }
+         // STRATA_SPEC_PROB: the drafter's q lists for this window, judged by rejection sampling (spec_prob.hpp)
+         bool judged = false;
+         if (sampled && (measure || (spec_q_ != nullptr && spec_nq_ > 0 && T > 1)) && T <= kVerifyMaxT) {
+@@ -5465,8 +5471,10 @@ bool Verifier::run(int T, const int32_t* tokens, int64_t pos0, PoolMultiFn pool,
+                     judged = measure
+                         ? sample_tokens_proposal(head_logits_, T, (int) n_vocab_, hist_d_, hist_len_, sp,
+                                                  d_spec_, d_q, nq, m_out_, cs_)
+-                        : sample_tokens_spec(head_logits_, T, (int) n_vocab_, hist_d_, hist_len_, sp,
+-                                             d_spec_, d_q, nq, m_out_, cs_);
++                        : sh_ok ? sample_tokens_split(head_logits_, T, (int) n_vocab_, hist_d_, hist_len_, sp, sh,
++                                                      d_spec_, d_q, nq, true, m_out_, cs_)
++                                : sample_tokens_spec(head_logits_, T, (int) n_vocab_, hist_d_, hist_len_, sp,
++                                                     d_spec_, d_q, nq, m_out_, cs_);
+             }
+         }
+         spec_q_ = nullptr;
+@@ -5477,7 +5485,11 @@ bool Verifier::run(int T, const int32_t* tokens, int64_t pos0, PoolMultiFn pool,
+             return false;
+         }
+         if (judged) ++spec_windows;
+-        else sample_tokens(head_logits_, T, (int) n_vocab_, hist_d_, hist_len_, sp, m_out_, cs_);
++        else if (!(sh_ok && sample_tokens_split(head_logits_, T, (int) n_vocab_, hist_d_, hist_len_, sp, sh, nullptr,
++                                                nullptr, 0, false, m_out_, cs_))) {
++            if (sh_ok) ensure_full_logits(T, false);   // the lists are unused: the plain sampler over the whole row
++            sample_tokens(head_logits_, T, (int) n_vocab_, hist_d_, hist_len_, sp, m_out_, cs_);
++        }
+         if (cudaStreamSynchronize(cs_) != cudaSuccess) {   // m_out_ is the mapped h_out_: synced, it is readable
+             err = "verify: the head sampling failed";
+             return false;
+@@ -7501,6 +7513,39 @@ void Verifier::note_nonfinite(int T, const int64_t* pos_b) {
+     if (nf_row_ >= 0) nf_pos_ = pos_b != nullptr ? pos_b[nf_row_] : last_pos0_ + nf_row_;
+ }
+ 
++// CL-003 stage 2: queue the peer's top-k lists of a split head's sampled window into this stream's split scratch.
++// False: nothing queued (no split, the gather already done, a bias, the bitplane head, STRATA_SPLIT_HEAD_TOPK=0, a
++// stream under capture...) - the caller gathers the logits as before.
++bool Verifier::split_head_topk(int T, const strata::kernels::SamplerParams& sp, strata::kernels::SplitHeadCand& sh) const {
++#if defined(STRATA_GPU_METAL)
++    (void) T; (void) sp; (void) sh;
++    return false;
++#else
++    static const bool on = [] {
++        const char* v = std::getenv("STRATA_SPLIT_HEAD_TOPK");
++        return !v || std::atoi(v) != 0;
++    }();
++    if (!on || head_ == nullptr || !head_->is_split() || split_logits_materialized_ || head_bitplane_used_ ||
++        sp.logit_bias != nullptr || T <= 0 || T > head_->max_split_t())
++        return false;
++    const int nb0 = strata::kernels::split_cand_blocks(head_->split_rows0());
++    const int nbt = nb0 + strata::kernels::split_cand_blocks(head_->split_rows1());
++    const OnDevice on_device(device_);
++    void* cand = strata::kernels::split_cand_scratch(cs_, T, nbt);
++    if (cand == nullptr || !head_->peer_topk(T, sp, hist_d_, hist_len_, cand, nbt, cs_)) return false;
++    sh.rows0 = head_->split_rows0();
++    sh.n_blocks = nbt;
++    sh.cand = cand;
++    static bool said = false;
++    if (!said) {
++        said = true;
++        std::fprintf(stderr, "strata generate: CL-003 split head top-k ON (%d + %d lists per row, top_k %d)\n", nb0,
++                     nbt - nb0, strata::kernels::split_cand_k(sp, (int) n_vocab_));
++    }
++    return true;
++#endif
++}
++
+ void Verifier::ensure_full_logits(int T, bool sync) const {
+ #if defined(STRATA_GPU_METAL)
+     (void) T;
+@@ -7819,10 +7864,15 @@ bool Verifier::pl_finish(int32_t* out, std::string& err) {
+     const int T = fl_T_;
+     const bool sampled = !sampling_.greedy && sampling_.temperature > 0.0f;
+     if (head_sampling_ && (sampled || hist_d_ != nullptr || sampling_.logit_bias != nullptr)) {
+-        ensure_full_logits(T, false);   // run()'s host-side sampling, Philox(seed, pos0 + t)
+         SamplerParams sp = sampling_;
+         sp.counter = (uint64_t) last_pos0_;
+-        sample_tokens(head_logits_, T, (int) n_vocab_, hist_d_, hist_len_, sp, m_out_, cs_);
++        SplitHeadCand sh{};   // CL-003 stage 2, as run()
++        if (!(sampled && split_head_topk(T, sp, sh) &&
++              sample_tokens_split(head_logits_, T, (int) n_vocab_, hist_d_, hist_len_, sp, sh, nullptr, nullptr, 0, false,
++                                  m_out_, cs_))) {
++            ensure_full_logits(T, false);   // run()'s host-side sampling, Philox(seed, pos0 + t)
++            sample_tokens(head_logits_, T, (int) n_vocab_, hist_d_, hist_len_, sp, m_out_, cs_);
++        }
+         if (cudaStreamSynchronize(cs_) != cudaSuccess) {
+             err = "verify: the head sampling failed";
+             return false;
+diff --git a/engine/src/kernels/cuda/sampler.cu b/engine/src/kernels/cuda/sampler.cu
+index b57cc76..55dd5b1 100644
+--- a/engine/src/kernels/cuda/sampler.cu
++++ b/engine/src/kernels/cuda/sampler.cu
+@@ -696,11 +696,17 @@ __device__ __forceinline__ void warp_merge_lists(const int2* lists, int nl, int
+ /// (row-major: row t, block b, entry i at `(t * n_blocks + b) * k + i`, as (id, value bits)).
+ __global__ void __launch_bounds__(kSplitWarps * 32)
+ sampler_split_part_kernel(const float* __restrict__ logits, int n_vocab, const int* __restrict__ history,
+-                          int history_len, const SamplerParams p, int k, int n_blocks, int2* __restrict__ cand) {
++                          int history_len, const SamplerParams p, int k, int n_blocks, int2* __restrict__ cand,
++                          int row_stride = 0, int id_base = 0, int n_local = 0, int block_base = 0) {
++    // CL-003 stage 2: a RANGE of the vocabulary - ids [id_base, id_base + n_local), held at a row stride of
++    // `row_stride` - written as lists block_base.. of a row of `n_blocks`; ids stay global, `n_vocab` stays the
++    // sentinel.  The defaults (0) are the whole vocabulary, as before.
+     const int t = blockIdx.y;
+-    const float* l = logits + (size_t) t * n_vocab;
++    const int rs = row_stride > 0 ? row_stride : n_vocab;
++    const int id_end = id_base + (n_local > 0 ? n_local : n_vocab);
++    const float* l = logits + (size_t) t * rs - id_base;   // l[v] for a global id v in [id_base, id_end)
+     const int warp = (int) (threadIdx.x >> 5), lane = (int) (threadIdx.x & 31);
+-    const int blo = (int) blockIdx.x * kSplitBlockSpan;
++    const int blo = id_base + (int) blockIdx.x * kSplitBlockSpan;
+ 
+     const int* hrow = history ? history + (size_t) t * history_len : nullptr;
+     int hlen = 0;
+@@ -731,13 +737,13 @@ sampler_split_part_kernel(const float* __restrict__ logits, int n_vocab, const i
+ #pragma unroll
+     for (int j = 0; j < kSplitPerLane; ++j) {
+         const int v = lo + 32 * j + lane;
+-        s[j] = v < n_vocab ? (p.logit_bias ? l[v] + p.logit_bias[v] : l[v]) : __int_as_float(0xff800000);
++        s[j] = v < id_end ? (p.logit_bias ? l[v] + p.logit_bias[v] : l[v]) : __int_as_float(0xff800000);
+     }
+     if (use_bits) {
+ #pragma unroll
+         for (int j = 0; j < kSplitPerLane; ++j) {
+             const int v = lo + 32 * j + lane, b = v - blo;
+-            if (v < n_vocab && (bits[b >> 5] & (1u << (b & 31))))
++            if (v < id_end && (bits[b >> 5] & (1u << (b & 31))))
+                 s[j] = apply_penalties(s[j], history_count(hrow, hlen, v), p);
+         }
+     }
+@@ -768,7 +774,7 @@ sampler_split_part_kernel(const float* __restrict__ logits, int n_vocab, const i
+     for (int r = i + lane; r < k; r += 32) wl[warp][r] = make_int2(n_vocab, (int) 0xff800000u);   // sentinels
+     __syncthreads();
+     if (warp == 0) {
+-        int2* dst = cand + ((size_t) t * n_blocks + blockIdx.x) * k;
++        int2* dst = cand + ((size_t) t * n_blocks + block_base + blockIdx.x) * k;
+         warp_merge_lists(&wl[0][0], kSplitWarps, kSelMax, k, n_vocab, [&](int r, float v, int id) {
+             if (lane == 0) dst[r] = make_int2(id, __float_as_int(v));
+         });
+@@ -1545,6 +1551,67 @@ static bool sample_tokens_spec_impl(const float* logits, int n_tokens, int n_voc
+     return true;
+ }
+ 
++// ---- CL-003 stage 2: the sampled pick of a split output head without gathering the peer's half ----------------
++// The selection is exact over any partition of the vocabulary into disjoint lists (see the split sampler's header),
++// so the peer's half yields its own 4,096-logit lists (ids offset by rows0) and only those cross the link:
++// ~31 lists x top_k x 8 bytes per row instead of the half row's ~0.5 MB.
++int split_cand_k(const SamplerParams& p, int n_vocab) { return sampled_k(p.top_k, n_vocab); }
++int split_cand_blocks(int n) { return n > 0 ? (n + kSplitBlockSpan - 1) / kSplitBlockSpan : 0; }
++
++void* split_cand_scratch(void* stream, int n_tokens, int n_blocks) {
++    if (n_tokens <= 0 || n_tokens > kSplitMaxRows || n_blocks <= 0 || n_blocks > kSplitMaxBlocks ||
++        sampled_path() != SampledPath::Split || stream_capturing(stream))
++        return nullptr;
++    // never smaller than the plain path asks (16 rows, 61 lists, 64 entries), so both keep the same buffer
++    const size_t rows = (size_t) (n_tokens > 16 ? n_tokens : 16);
++    const size_t want = rows * (size_t) (n_blocks > 61 ? n_blocks : 61) * kSelMax;
++    return split_scratch(stream, want);
++}
++
++bool split_cand_part(const float* logits, int row_stride, int n_local, int id_base, int n_vocab, const int* history,
++                     int history_len, const SamplerParams& p, int n_tokens, int n_blocks, int block_base, void* cand,
++                     void* stream) {
++    const int nb = split_cand_blocks(n_local);
++    if (nb <= 0 || block_base + nb > n_blocks || n_blocks > kSplitMaxBlocks || n_tokens <= 0 ||
++        n_tokens > kSplitMaxRows || cand == nullptr)
++        return false;
++    if (p.penalty_last_n > 0 && (history == nullptr || history_len <= 0)) return false;
++    const int k = sampled_k(p.top_k, n_vocab);
++    sampler_split_part_kernel<<<dim3((unsigned) nb, (unsigned) n_tokens), kSplitWarps * 32, 0, (cudaStream_t) stream>>>(
++        logits, n_vocab, history, history_len, p, k, n_blocks, (int2*) cand, row_stride, id_base, n_local, block_base);
++    return cudaGetLastError() == cudaSuccess;
++}
++
++bool sample_tokens_split(const float* logits_local, int n_tokens, int n_vocab, const int* history, int history_len,
++                         const SamplerParams& p_in, const SplitHeadCand& sh, const int32_t* dtok, const int32_t* qbuf,
++                         int n_q, bool spec, int* out, void* stream) {
++    if (n_tokens <= 0 || n_vocab <= 0 || p_in.greedy || p_in.temperature <= 0.0f || sh.cand == nullptr ||
++        sh.rows0 <= 0 || sh.rows0 >= n_vocab)
++        return false;
++    if (spec && (n_q < 0 || n_q > n_tokens || (n_q > 0 && qbuf == nullptr) || (n_tokens > 1 && dtok == nullptr)))
++        return false;
++    SamplerParams p = p_in;
++    if (!spec) p.gumbel = p_in.gumbel || gumbel_env();   // as sample_tokens; the spec merge takes p as given
++    const int k = sampled_k(p.top_k, n_vocab);
++    if (!split_cand_part(logits_local, sh.rows0, sh.rows0, 0, n_vocab, history, history_len, p, n_tokens, sh.n_blocks, 0,
++                         sh.cand, stream))
++        return false;
++    const int2* scratch = (const int2*) sh.cand;
++    if (spec)
++        spec_verify_merge_kernel<false><<<(unsigned) n_tokens, 32, 0, (cudaStream_t) stream>>>(
++            scratch, sh.n_blocks, n_vocab, p, k, n_tokens, dtok, qbuf, n_q, out);
++    else
++        sampler_split_merge_kernel<<<(unsigned) n_tokens, 32, 0, (cudaStream_t) stream>>>(scratch, sh.n_blocks, n_vocab,
++                                                                                         p, k, out);
++    const cudaError_t e = cudaGetLastError();
++    if (e != cudaSuccess) {
++        std::fprintf(stderr, "sample_tokens_split launch: %s\n", cudaGetErrorString(e));
++        std::exit(1);
++    }
++    if (stream == nullptr) cudaDeviceSynchronize();
++    return true;
++}
++
+ bool sample_tokens_spec(const float* logits, int n_tokens, int n_vocab, const int* history, int history_len,
+                         const SamplerParams& p, const int32_t* dtok, const int32_t* qbuf, int n_q, int* out,
+                         void* stream) {
+diff --git a/engine/src/kernels/split_head_topk_parity.cpp b/engine/src/kernels/split_head_topk_parity.cpp
+new file mode 100644
+index 0000000..206fc86
+--- /dev/null
++++ b/engine/src/kernels/split_head_topk_parity.cpp
+@@ -0,0 +1,138 @@
++// CL-003 stage 2 parity (one GPU): the split head's sampled pick - the local half's lists plus the peer half's
++// lists (split_cand_part with an id offset), merged by sample_tokens_split - against sample_tokens /
++// sample_tokens_spec over the whole row.  Both halves live on this device here; the engine runs the second on the
++// peer and copies its lists (NativeHead::peer_topk), which moves bytes, not arithmetic.
++//
++// Covers T = 1..8, top_k 1/5/20/64/0, penalties on/off, vocabularies whose halves end mid-block, and exact ties
++// across the rows0 boundary (the selection order breaks a tie to the lower id, so the local list must win).
++// Exit 0: every row equal.
++#include "strata/kernels/sampler.hpp"
++#include "strata/core/spec_prob.hpp"
++
++#include <cuda_runtime.h>
++#include <cstdint>
++#include <cstdio>
++#include <cstdlib>
++#include <random>
++#include <vector>
++
++using strata::kernels::SamplerParams;
++
++namespace {
++void check(cudaError_t e, const char* what) {
++    if (e != cudaSuccess) {
++        std::fprintf(stderr, "%s: %s\n", what, cudaGetErrorString(e));
++        std::exit(2);
++    }
++}
++}  // namespace
++
++int main() {
++    std::mt19937_64 g(4242);
++    const int vocabs[] = {248320, 50001, 9000};
++    const int kMaxT = 8;
++    long long rows = 0, bad = 0, skipped = 0;
++    float *d_full = nullptr, *d_lo = nullptr, *d_hi = nullptr;
++    int *d_out_ref = nullptr, *d_out_split = nullptr;
++    int32_t *d_hist = nullptr, *d_dtok = nullptr, *d_q = nullptr;
++    check(cudaMalloc((void**) &d_full, (size_t) kMaxT * 248320 * sizeof(float)), "malloc full");
++    check(cudaMalloc((void**) &d_lo, (size_t) kMaxT * 248320 * sizeof(float)), "malloc lo");
++    check(cudaMalloc((void**) &d_hi, (size_t) kMaxT * 248320 * sizeof(float)), "malloc hi");
++    check(cudaMalloc((void**) &d_out_ref, kMaxT * sizeof(int)), "malloc out");
++    check(cudaMalloc((void**) &d_out_split, kMaxT * sizeof(int)), "malloc out2");
++    check(cudaMalloc((void**) &d_hist, (size_t) kMaxT * 64 * sizeof(int32_t)), "malloc hist");
++    check(cudaMalloc((void**) &d_dtok, kMaxT * sizeof(int32_t)), "malloc dtok");
++    check(cudaMalloc((void**) &d_q, (size_t) kMaxT * strata::core::kSpecQStride * sizeof(int32_t)), "malloc q");
++    std::vector<int32_t> q_none((size_t) kMaxT * strata::core::kSpecQStride, -1);
++    check(cudaMemcpy(d_q, q_none.data(), q_none.size() * sizeof(int32_t), cudaMemcpyHostToDevice), "up q");
++    for (int nv : vocabs) {
++        const int rows0 = nv / 2, rows1 = nv - rows0;   // NativeHead's split
++        const int nb0 = strata::kernels::split_cand_blocks(rows0);
++        const int nbt = nb0 + strata::kernels::split_cand_blocks(rows1);
++        for (int T = 1; T <= kMaxT; ++T) {
++            for (int rep = 0; rep < 12; ++rep) {
++                SamplerParams p;
++                const int tk[] = {1, 5, 20, 64, 0};
++                const float tp[] = {1.0f, 0.95f, 0.5f};
++                const float tt[] = {0.3f, 0.7f, 1.0f, 1.5f};
++                p.top_k = tk[g() % 5];
++                p.top_p = tp[g() % 3];
++                p.min_p = (g() % 2) ? 0.05f : 0.0f;
++                p.temperature = tt[g() % 4];
++                p.seed = g();
++                p.counter = g() % 100000;
++                const bool pen = rep % 3 == 2;
++                if (pen) { p.penalty_last_n = 32; p.penalty_repeat = 1.2f; p.penalty_freq = 0.1f; p.penalty_present = 0.2f; }
++                const bool tie = rep % 4 == 1;
++                std::normal_distribution<float> nd(0.0f, 2.5f);
++                std::vector<float> full((size_t) T * nv), lo((size_t) T * rows0), hi((size_t) T * rows1);
++                std::vector<int32_t> hist((size_t) T * 64, -1);
++                for (int t = 0; t < T; ++t) {
++                    float* r = full.data() + (size_t) t * nv;
++                    for (int v = 0; v < nv; ++v) r[v] = nd(g);
++                    for (int j = 0; j < 6; ++j) r[g() % nv] += 4.0f + (float) (g() % 100) / 25.0f;
++                    if (tie) {   // the same top logit on both sides of the boundary, and a tied pair inside the peer half
++                        r[rows0 - 1] = r[rows0] = 30.0f;
++                        r[rows0 + 7] = r[nv - 1] = 29.0f;
++                    }
++                    if (pen)   // penalised ids on both halves, the boundary included
++                        for (int i = 0; i < 32; ++i)
++                            hist[(size_t) t * 64 + 32 + (size_t) i] =
++                                i < 4 ? rows0 - 2 + i : (int32_t) (g() % 2 ? g() % 400 : rows0 + g() % 400);
++                    std::copy(r, r + rows0, lo.begin() + (size_t) t * rows0);
++                    std::copy(r + rows0, r + nv, hi.begin() + (size_t) t * rows1);
++                }
++                std::vector<int32_t> dtok((size_t) kMaxT, 0);
++                for (int t = 0; t + 1 < T; ++t)
++                    dtok[(size_t) t] = (g() % 2) ? (int32_t) (g() % nv) : (tie ? rows0 - (int) (g() % 2) : (int32_t) (g() % nv));
++                check(cudaMemcpy(d_full, full.data(), full.size() * sizeof(float), cudaMemcpyHostToDevice), "up full");
++                check(cudaMemcpy(d_lo, lo.data(), lo.size() * sizeof(float), cudaMemcpyHostToDevice), "up lo");
++                check(cudaMemcpy(d_hi, hi.data(), hi.size() * sizeof(float), cudaMemcpyHostToDevice), "up hi");
++                check(cudaMemcpy(d_hist, hist.data(), hist.size() * sizeof(int32_t), cudaMemcpyHostToDevice), "up hist");
++                check(cudaMemcpy(d_dtok, dtok.data(), dtok.size() * sizeof(int32_t), cudaMemcpyHostToDevice), "up dtok");
++                const int* h = pen ? d_hist : nullptr;
++                const int hl = pen ? 64 : 0;
++                for (int spec = 0; spec < 2; ++spec) {
++                    if (spec && T < 2) continue;
++                    // reference: the whole row
++                    bool ran = true;
++                    if (spec) ran = strata::kernels::sample_tokens_spec(d_full, T, nv, h, hl, p, d_dtok, d_q, 0, d_out_ref, nullptr);
++                    else strata::kernels::sample_tokens(d_full, T, nv, h, hl, p, d_out_ref, nullptr);
++                    if (!ran) { ++skipped; continue; }
++                    check(cudaDeviceSynchronize(), "sync ref");
++                    // split: the "peer" half's lists first (as peer_topk), then the local half and the merge
++                    void* cand = strata::kernels::split_cand_scratch(nullptr, T, nbt);
++                    if (cand == nullptr) { std::printf("split_cand_scratch: null (nv %d T %d)\n", nv, T); return 1; }
++                    if (!strata::kernels::split_cand_part(d_hi, rows1, rows1, rows0, nv, h, hl, p, T, nbt, nb0, cand, nullptr)) {
++                        std::printf("split_cand_part failed (nv %d T %d)\n", nv, T);
++                        return 1;
++                    }
++                    strata::kernels::SplitHeadCand sh;
++                    sh.rows0 = rows0;
++                    sh.n_blocks = nbt;
++                    sh.cand = cand;
++                    if (!strata::kernels::sample_tokens_split(d_lo, T, nv, h, hl, p, sh, spec ? d_dtok : nullptr,
++                                                              spec ? d_q : nullptr, 0, spec != 0, d_out_split, nullptr)) {
++                        std::printf("sample_tokens_split refused (nv %d T %d spec %d)\n", nv, T, spec);
++                        return 1;
++                    }
++                    check(cudaDeviceSynchronize(), "sync split");
++                    int a[kMaxT], b[kMaxT];
++                    check(cudaMemcpy(a, d_out_ref, (size_t) T * sizeof(int), cudaMemcpyDeviceToHost), "down ref");
++                    check(cudaMemcpy(b, d_out_split, (size_t) T * sizeof(int), cudaMemcpyDeviceToHost), "down split");
++                    for (int t = 0; t < T; ++t) {
++                        ++rows;
++                        if (a[t] != b[t] && ++bad <= 10)
++                            std::printf("MISMATCH nv %d T %d row %d spec %d: whole %d split %d (top_k %d top_p %.2f temp %.1f%s%s)\n",
++                                        nv, T, t, spec, a[t], b[t], p.top_k, p.top_p, p.temperature, pen ? " penalties" : "",
++                                        tie ? " ties" : "");
++                    }
++                }
++            }
++        }
++    }
++    std::printf("split_head_topk_parity: %lld rows, %lld mismatches, %lld skipped\n", rows, bad, skipped);
++    cudaFree(d_full); cudaFree(d_lo); cudaFree(d_hi); cudaFree(d_out_ref); cudaFree(d_out_split);
++    cudaFree(d_hist); cudaFree(d_dtok); cudaFree(d_q);
++    return bad == 0 && rows > 0 ? 0 : 1;
++}

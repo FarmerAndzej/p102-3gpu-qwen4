@@ -1,0 +1,40 @@
+diff --git a/engine/src/core/mtp.cpp b/engine/src/core/mtp.cpp
+index 292ed0b..3361b82 100644
+--- a/engine/src/core/mtp.cpp
++++ b/engine/src/core/mtp.cpp
+@@ -1034,7 +1034,13 @@ bool MtpDrafter::bind(const WeightTable& wt, const NativeHead* head, const float
+             dvocab_host_.resize((size_t) n_dvocab_);
+             std::memcpy(dvocab_host_.data(), raw.data(), raw.size());
+             const int head_dev = head->device();
+-            if (head_dev >= 0 && head_dev != device_) {
++            if (head->is_split()) {
++                // CL-003d: a split head (STRATA_PEER_HEAD_SPLIT=1) holds only rows [0, split_rows0) in weights(); the
++                // rest are on the peer.  Gathering from weights() with the full ids read past its end (an illegal
++                // access with --kv-resident, silent garbage rows otherwise); NativeHead::gather_rows takes each half
++                // from its own card, as DFlash2 already does.
++                if (!head->gather_rows(dvocab_host_.data(), n_dvocab_, device_, (uint8_t*) dhead_, err)) return false;
++            } else if (head_dev >= 0 && head_dev != device_) {
+                 // the main head is on another card (the drafter on the first stage of a layer split, 0.1.44): the rows are
+                 // gathered where the head is and the subset copied over once
+                 void* tmp = nullptr;
+diff --git a/engine/src/program/generate.cpp b/engine/src/program/generate.cpp
+index e697b59..e3f1e21 100644
+--- a/engine/src/program/generate.cpp
++++ b/engine/src/program/generate.cpp
+@@ -16145,8 +16145,14 @@ int main(int argc, char** argv) {
+         }
+         Clock::time_point profile_saved_at = Clock::now();
+         cudaStream_t adapt_stream = nullptr;
+-        if (cudaStreamCreateWithFlags(&adapt_stream, cudaStreamNonBlocking) != cudaSuccess) {
+-            std::fprintf(stderr, "strata serve: cannot create the refill stream\n");
++        if (const cudaError_t se = cudaStreamCreateWithFlags(&adapt_stream, cudaStreamNonBlocking); se != cudaSuccess) {
++            // CL-003c diagnostic (E132): which device, which error - a sticky error from an earlier launch shows here
++            int cur = -1;
++            (void) cudaGetDevice(&cur);
++            size_t fr = 0, tot = 0;
++            const cudaError_t me = cudaMemGetInfo(&fr, &tot);
++            std::fprintf(stderr, "strata serve: cannot create the refill stream (CUDA%d: %s / %s; free %zu MiB, meminfo %s)\n",
++                         cur, cudaGetErrorName(se), cudaGetErrorString(se), fr >> 20, cudaGetErrorName(me));
+             return 1;
+         }
+         // plan v0.3 P6: swaps in flight - (residency index, slot) admitted when adapt_ev has completed

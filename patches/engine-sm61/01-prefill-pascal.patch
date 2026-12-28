@@ -1,0 +1,275 @@
+diff --git a/engine/src/prefill/prefill.cpp b/engine/src/prefill/prefill.cpp
+index bee1e17..93c6000 100644
+--- a/engine/src/prefill/prefill.cpp
++++ b/engine/src/prefill/prefill.cpp
+@@ -1371,6 +1371,8 @@ struct Stager {
+ #endif
+         }
+     }
++    /// Job j's bytes are in its buffer (wait(j) would return at once) - the layer-major prestage (D7) polls with it.
++    bool is_ready(int j) const { return ready[(size_t) j].load(std::memory_order_acquire) != 0; }
+     /// Job j's bytes, in a pinned buffer (waits for the copy).
+     const uint8_t* wait(int j) {
+         while (!ready[(size_t) j].load(std::memory_order_acquire)) std::this_thread::yield();
+@@ -1827,6 +1829,15 @@ struct Prefill::Impl {
+         // stream uploads the next one and downloads the last one while the compute stream works on this one
+         float* R2 = nullptr;
+         cudaEvent_t ev_in[2] = {}, ev_done[2] = {}, ev_out[2] = {};
++        // D7 (STRATA_LM_PRESTAGE=N, opt-in; unset: nothing below is allocated): a layer's first streamed experts copied
++        // into this pool on their own stream while the layer's attention halves run (the link is idle then); lm_experts
++        // reads them there instead of staging them through the ring.  Sized per prompt from the VRAM the super-chunk left.
++        uint8_t* pre_dev = nullptr;          // pre_n x MAXBLOB(), its own allocation (lm_prepare / lm_release)
++        int pre_n = 0;
++        cudaStream_t pre_stream = nullptr;
++        cudaEvent_t pre_attn = nullptr;      // recorded on the compute stream once the layer's attention halves are enqueued
++        cudaEvent_t pre_free = nullptr;      // recorded on the compute stream after a layer's experts (the pool is read)
++        std::vector<cudaEvent_t> pre_copied; // per pool slot: its copy has landed
+     } lm;
+ };
+ 
+@@ -1967,6 +1978,13 @@ void Prefill::release() {
+     for (int b = 0; b < 2; ++b)
+         for (cudaEvent_t e : {impl_->lm.ev_in[b], impl_->lm.ev_done[b], impl_->lm.ev_out[b]})
+             if (e) cudaEventDestroy(e);
++    if (impl_->lm.pre_stream) { (void) cudaStreamSynchronize(impl_->lm.pre_stream); }
++    if (impl_->lm.pre_dev) cudaFree(impl_->lm.pre_dev);
++    for (cudaEvent_t e : impl_->lm.pre_copied)
++        if (e) cudaEventDestroy(e);
++    if (impl_->lm.pre_attn) cudaEventDestroy(impl_->lm.pre_attn);
++    if (impl_->lm.pre_free) cudaEventDestroy(impl_->lm.pre_free);
++    if (impl_->lm.pre_stream) (void) cudaStreamDestroy(impl_->lm.pre_stream);
+     impl_->steps_up.release();
+     impl_->tok_up.release();
+     impl_->up_ring.release();
+@@ -8930,6 +8948,12 @@ int64_t lm_tokens_env() {   // the super-chunk's target size (0: the default)
+     static const int64_t v = [] { const char* e = std::getenv("STRATA_PREFILL_LM_TOKENS"); return e ? (int64_t) std::atoll(e) : (int64_t) 0; }();
+     return v;
+ }
++// D7 (opt-in): STRATA_LM_PRESTAGE=N - at most N streamed experts of a layer copied into a VRAM pool while the layer's
++// attention halves run (0 / unset: off, the walk exactly as before)
++int lm_prestage_env() {
++    static const int v = [] { const char* e = std::getenv("STRATA_LM_PRESTAGE"); return e ? std::clamp(std::atoi(e), 0, 1024) : 0; }();
++    return v;
++}
+ int lm_r_env() {            // 0 auto, 1 vram, 2 host
+     static const int v = [] {
+         const char* e = std::getenv("STRATA_PREFILL_LM_R");
+@@ -8987,6 +9011,12 @@ void Prefill::lm_release() {
+         cudaFree(m.lm.dev);
+     }
+     m.lm.dev = nullptr;
++    if (m.lm.pre_dev) {   // D7's pool: its copies may still be in flight after an early return
++        if (m.lm.pre_stream) cudaStreamSynchronize(m.lm.pre_stream);
++        cudaFree(m.lm.pre_dev);
++    }
++    m.lm.pre_dev = nullptr;
++    m.lm.pre_n = 0;
+     m.lm.mixed = m.lm.acc = m.lm.inj = m.lm.R = m.lm.w = m.lm.R2 = nullptr;
+     m.lm.mixed_h = nullptr;
+     m.lm.xa = nullptr;
+@@ -9165,6 +9195,38 @@ int64_t Prefill::lm_prepare(int64_t n, std::string& why, int64_t cap) {
+                 lm_release();
+                 return 0;
+             }
++    // D7 (STRATA_LM_PRESTAGE=N, opt-in): the prestage pool, from the room the super-chunk left (so the super-chunk keeps
++    // its size); one stage only (a layer split's stages are not covered).  Too little room or a failed allocation leaves
++    // it off for this prompt - the walk then runs exactly as without the variable.
++    if (const int want = lm_prestage_env(); want > 0 && stage_lb_ == 0 && next_ == nullptr && m.src != nullptr) {
++        const int64_t slot_b = MAXBLOB(), left = room - (int64_t) bytes;
++        const int n_fit = slot_b > 0 && left > 0 ? (int) std::min<int64_t>(want, left / slot_b) : 0;
++        bool ok_pre = n_fit > 0;
++        if (ok_pre && lb.pre_stream == nullptr &&
++            cudaStreamCreateWithFlags(&lb.pre_stream, cudaStreamNonBlocking) != cudaSuccess) {
++            cudaGetLastError();
++            lb.pre_stream = nullptr;
++            ok_pre = false;
++        }
++        for (cudaEvent_t* e : {&lb.pre_attn, &lb.pre_free})
++            if (ok_pre && *e == nullptr && cudaEventCreateWithFlags(e, cudaEventDisableTiming) != cudaSuccess) {
++                cudaGetLastError();
++                *e = nullptr;
++                ok_pre = false;
++            }
++        while (ok_pre && (int) lb.pre_copied.size() < n_fit) {
++            cudaEvent_t e = nullptr;
++            if (cudaEventCreateWithFlags(&e, cudaEventDisableTiming) != cudaSuccess) { cudaGetLastError(); ok_pre = false; break; }
++            lb.pre_copied.push_back(e);
++        }
++        if (ok_pre && cudaMalloc((void**) &lb.pre_dev, (size_t) n_fit * (size_t) slot_b) == cudaSuccess) {
++            lb.pre_n = n_fit;
++        } else {
++            if (ok_pre) cudaGetLastError();
++            lb.pre_dev = nullptr;
++            lb.pre_n = 0;
++        }
++    }
+     lb.r_dev = r_dev;
+     lb.S = s_use;
+     return s_use;
+@@ -9444,6 +9506,59 @@ bool Prefill::lm_run(const std::vector<Seg>& segs, int depth, const std::vector<
+     // the MoE buffers' rows (Xq, GU, H, Hq, Dm): a group's most (STRATA_PF_GROUP_SCRATCH: the scratch's cap)
+     const int64_t G = m.group_cap > 0 ? std::min(m.T * K, m.group_cap) : m.T * K;
+ 
++    // ---- D7 (STRATA_LM_PRESTAGE=N, opt-in; lb.pre_n = 0 without it, and nothing below runs): the layer's attention halves
++    // are enqueued; until the GPU has finished them, copy the layer's first streamed experts (id order: the order
++    // lm_experts walks them on the FP16 path) into the pool on its own stream - the link is idle while they run.  The
++    // stager's jobs are taken in order, as lm_experts takes the rest after them; an expert the routing then skips was copied
++    // for nothing (at a super-chunk's size nearly every expert is routed).  The FP16 path only, the one this was measured on.
++    std::vector<int> pre_slot((size_t) NEr, -1);   // expert -> pool slot for the current layer (-1: not prestaged)
++    int64_t lm_prestaged = 0, lm_pre_layers = 0;
++    double ms_pre = 0;
++    auto lm_prestage = [&](int64_t l) {
++        std::fill(pre_slot.begin(), pre_slot.end(), -1);
++        if (lb.pre_n <= 0 || m.src == nullptr || !pf_on) return;
++        if (mmq_plan().layer[(size_t) l] || (lb.xa != nullptr && lm_fused_layer(l, m.group_cap > 0))) return;
++        cudaEventRecord(lb.pre_attn, cs);
++        cudaStreamWaitEvent(lb.pre_stream, lb.pre_free, 0);   // the previous layer's experts have read the pool
++        const auto attn_done = [&] {   // the attention halves and the router are done (or failed: the expert pass's sync says so)
++            const cudaError_t q = cudaEventQuery(lb.pre_attn);
++            if (q != cudaSuccess && q != cudaErrorNotReady) cudaGetLastError();
++            return q != cudaErrorNotReady;
++        };
++        const size_t bytes_l = (size_t) lay.blob_bytes(l), slot_b = (size_t) MAXBLOB();
++        int n = 0;
++        for (int32_t e = 0; e < NEr && n < lb.pre_n; ++e) {
++            if (m.host_res && m.cache && m.host_res[(size_t) l * NEr + e] >= 0) continue;   // resident
++            const bool pinned = m.src->pinned(l, e);
++            const int j = pinned ? -1 : pf_job[(size_t) e];
++            if (!pinned && j < 0) break;
++            const uint8_t* hb = nullptr;
++            if (pinned) {
++                hb = m.src->blob_stable(l, e);
++                if (hb == nullptr) break;   // lm_experts reports it
++            } else {
++                bool stop = false;
++                while (!m.stager->is_ready(j)) {
++                    if (attn_done()) { stop = true; break; }
++                    std::this_thread::yield();
++                }
++                if (stop) break;
++                hb = m.stager->wait(j);
++            }
++            if (attn_done()) break;
++            cudaMemcpyAsync(lb.pre_dev + (size_t) n * slot_b, hb, bytes_l, cudaMemcpyHostToDevice, lb.pre_stream);
++            if (pinned) ++stats_.experts_dma;
++            else m.stager->issued_one(j, lb.pre_stream);
++            cudaEventRecord(lb.pre_copied[(size_t) n], lb.pre_stream);
++            pre_slot[(size_t) e] = n++;
++            ++stats_.experts_streamed;
++            ++lm_streamed;
++            lm_bytes += (uint64_t) bytes_l;
++        }
++        lm_prestaged += n;
++        ++lm_pre_layers;
++    };
++
+     // ---- one layer's experts over the super-chunk's Sn tokens
+     auto lm_experts = [&](int64_t l, int64_t Sn) -> bool {
+         const auto th0 = Clock::now();
+@@ -9498,6 +9613,12 @@ bool Prefill::lm_run(const std::vector<Seg>& segs, int depth, const std::vector<
+         // prefetch); an expert the routing skipped is never waited for (a later job's issue covers its buffer)
+         std::vector<int> job_of(uniq.size(), -1), stage_of(uniq.size(), -1);
+         for (size_t u = 0; u < uniq.size(); ++u) job_of[u] = pf_job[(size_t) uniq[u]];
++        std::vector<int> pre_of;   // D7: the routed experts' pool slots (empty: nothing prestaged, the walk as before)
++        if (lm_pre_layers > 0 && std::any_of(pre_slot.begin(), pre_slot.end(), [](int s) { return s >= 0; })) {
++            pre_of.assign(uniq.size(), -1);
++            for (size_t u = 0; u < uniq.size(); ++u) pre_of[u] = pre_slot[(size_t) uniq[u]];
++        }
++        auto prestaged = [&](size_t u) { return !pre_of.empty() && pre_of[u] >= 0; };
+         for (int32_t e = 0; e < NEr; ++e)   // prefetched but not routed: not read, if not started yet
+             if (cnt[(size_t) e] == 0 && pf_job[(size_t) e] >= 0) m.stager->skip(pf_job[(size_t) e]);
+         if (!pf_on && m.src != nullptr) {   // STRATA_LM_PREFETCH=0: the routed experts only, started now
+@@ -9629,12 +9750,18 @@ bool Prefill::lm_run(const std::vector<Seg>& segs, int depth, const std::vector<
+         }();
+         const bool group_lm = lm_group_env && !fz_l && !fp16_l && lay.native && MMQ_GROUP <= mmq::kGatherGroupMax;
+         const bool need_grp = fz_l || group_lm;
+-        const int stage_n = need_grp ? STAGE_GRP : STAGE;
++        // D7: with experts prestaged the FP16 path keeps up to STAGE_GRP ring slots copied ahead (every layout holds that
++        // many, stage_slots), so the ring copies run on while the GPU computes the prestaged experts instead of stopping
++        // after STAGE blobs; in flight at most the stager's pinned ring (the staging never waits for a buffer while the
++        // GPU has nothing queued)
++        const bool pre_ring = !pre_of.empty() && fp16_l;
++        const int stage_n = need_grp || pre_ring ? STAGE_GRP : STAGE;
+         const size_t ahead = fz_l ? (size_t) (STAGE_GRP - MMQ_GROUP - 1) : (size_t) STAGE - 1;
+         int stage_next = 0;
+         auto stage_one = [&](size_t u) -> bool {
+             const int32_t e = uniq[u];
+             if (resident(e)) return true;
++            if (prestaged(u)) return true;   // D7: already in the pool
+             if (m.src == nullptr) { err = "prefill (layer-major): an expert is neither resident nor in a source"; return false; }
+             const int sl = stage_next;
+             stage_next = (stage_next + 1) % stage_n;
+@@ -9664,7 +9791,9 @@ bool Prefill::lm_run(const std::vector<Seg>& segs, int depth, const std::vector<
+         const size_t mmq_gub = fp16_l ? 0 : mmq::matrix_bytes(mmq_gt, kFF2, N), mmq_db = fp16_l ? 0 : mmq::matrix_bytes(mmq_dt, N, kFF);
+         const bool stream_ahead = stream_ahead_enabled();
+         const size_t lookahead = group_lm ? (size_t) (STAGE_GRP - MMQ_GROUP - 1) : (fz_l ? ahead : (size_t) STAGE - 1);
+-        const size_t max_pending = group_lm ? (size_t) (STAGE_GRP - 4) : (size_t) STAGE;
++        const size_t max_pending = group_lm ? (size_t) (STAGE_GRP - 4)
++                                 : pre_ring ? (size_t) std::min(STAGE_GRP, std::max(STAGE, m.stager ? m.stager->kRing : STAGE))
++                                            : (size_t) STAGE;
+         size_t staged = 0, pending = 0, u = 0;
+         const uint8_t* blob_dev = nullptr;
+         size_t gi = 0;
+@@ -9700,7 +9829,11 @@ bool Prefill::lm_run(const std::vector<Seg>& segs, int depth, const std::vector<
+                     if (stage_of[staged] >= 0) ++pending;
+                     ++staged;
+                 }
+-                if (stage_of[u] < 0) {
++                if (prestaged(u)) {   // D7: copied while the layer's attention halves ran
++                    pt.mark(kPfWaitCopy, cs);
++                    cudaStreamWaitEvent(cs, lb.pre_copied[(size_t) pre_of[u]], 0);
++                    blob_dev = lb.pre_dev + (size_t) pre_of[u] * (size_t) MAXBLOB();
++                } else if (stage_of[u] < 0) {
+                     blob_dev = m.cache->device_slot(m.host_res[(size_t) l * NEr + e]);
+                     ++stats_.experts_resident;
+                     ++lm_resident;
+@@ -10311,6 +10444,16 @@ bool Prefill::lm_run(const std::vector<Seg>& segs, int depth, const std::vector<
+                                                                                         m.Qf, m.attn_h, ZV, T, cs);
+                         if (!gated && (old_attn || !strata::kernels::qsa_prompt_attn_batch(m.q, pools, m.sel_ids, m.steps_dev, m.cap, s,
+                                                                                             m.attn, T, cs)))
++#if !defined(STRATA_GPU_METAL)   // qsa_pattn.cu is in the CUDA / HIP kernel library only
++                            // STRATA_PATTN_SM60=1 (qsa_pattn.hpp, sm_6x, int8 K/V): the same branch as the chunk path's, so the
++                            // layer-major walk gets the score and value kernels too (bit for bit the loop below, ~100 queries a
++                            // batch in the same scratch); off by default, and any refusal or launch failure runs the loop
++                            if (!(strata::kernels::pattn_mode() != 0 &&
++                                  strata::kernels::qsa_pattn_batch(m.q, pools, m.sel_ids, m.steps_dev, m.cap, s, m.attn_scratch,
++                                                                   (uint64_t) m.attn_batch *
++                                                                       strata::kernels::qsa_decode_attn_scratch_floats(m.cap, s),
++                                                                   m.attn, T, cs)))
++#endif
+                             for (int64_t q0 = 0; q0 < T; q0 += m.attn_batch) {
+                                 const int64_t nb = std::min(m.attn_batch, T - q0);
+                                 strata::kernels::qsa_decode_attn_batch(m.q + q0 * kQW, pools, m.sel_ids + q0 * m.cap,
+@@ -10370,7 +10513,13 @@ bool Prefill::lm_run(const std::vector<Seg>& segs, int depth, const std::vector<
+             }
+             ms_attn += ms_since(ta);
+             if (l == LE) break;
++            if (lb.pre_n > 0) {   // D7 (STRATA_LM_PRESTAGE): copies while the attention halves run
++                const auto tp = Clock::now();
++                lm_prestage(l);
++                ms_pre += ms_since(tp);
++            }
+             if (!lm_experts(l, Sn)) return false;
++            if (lb.pre_n > 0) cudaEventRecord(lb.pre_free, cs);   // D7: the pool is read, the next layer's copies may start
+         }
+ #if defined(STRATA_HAVE_DFLASH2)
+         if (tap_on && tap_super_rows > 0) {   // every layer of the super-chunk is done: its tapped rows, in position order (DF-08)
+@@ -10409,7 +10558,18 @@ bool Prefill::lm_run(const std::vector<Seg>& segs, int depth, const std::vector<
+         err = std::string("prefill: expert copy stream: ") + cudaGetErrorString(cst);
+         return false;
+     }
++    if (lb.pre_n > 0) {   // D7: the prestage stream (its copies were all read by the experts, so this returns at once)
++        if (const cudaError_t cst = cudaStreamSynchronize(lb.pre_stream); cst != cudaSuccess) {
++            err = std::string("prefill: expert prestage stream: ") + cudaGetErrorString(cst);
++            return false;
++        }
++    }
+     stats_.ms_total += ms_since(t_start);
++    if (lm_prestage_env() > 0)   // D7's own line (only with STRATA_LM_PRESTAGE set; the line below is unchanged)
++        std::fprintf(stderr, "strata prefill: layer-major prestage (STRATA_LM_PRESTAGE=%d): pool %d slots, %lld blobs copied "
++                             "during the attention halves over %lld layers (%.1f per layer), host %.0f ms\n",
++                     lm_prestage_env(), lb.pre_n, (long long) lm_prestaged, (long long) lm_pre_layers,
++                     lm_pre_layers > 0 ? (double) lm_prestaged / (double) lm_pre_layers : 0.0, ms_pre);
+     std::fprintf(stderr, "strata prefill: layer-major (layers %lld..%lld): %lld tokens in %lld super-chunk(s) of up to %lld (R in %s, %lld MiB VRAM free before), "
+                          "%lld expert blobs streamed (%.1f MB), %lld resident, %lld expert groups (%lld on the FP16 path, %lld fused); %.0f ms (host: "
+                          "enqueueing the attention halves %.0f, the experts %.0f: waiting for the attention halves "

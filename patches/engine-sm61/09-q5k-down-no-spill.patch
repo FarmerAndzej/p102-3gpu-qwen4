@@ -1,0 +1,153 @@
+diff --git a/engine/src/kernels/cuda/iq_kernels.cu b/engine/src/kernels/cuda/iq_kernels.cu
+index 3df908f..db513a4 100644
+--- a/engine/src/kernels/cuda/iq_kernels.cu
++++ b/engine/src/kernels/cuda/iq_kernels.cu
+@@ -7069,6 +7069,125 @@ bool sm61_qpair_on() {
+     return env == 1;
+ }
+ 
++int sm61_d13_mode() {
++    static const int env = [] { const char* v = std::getenv("STRATA_SM61_D13"); return v ? std::atoi(v) : 0; }();
++    return env;
++}
++
++// Dedicated 0-spill SM 6.1 down<13> (Q5_K, n_ff=512 -> n_items=16 exact: NO k-loop, NO dead sub8/2-row branches).
++// Replaces native_down_lds_kernel<13>'s stack=16 st=20 ld=24 spills on 8/40 layers of heretic-v3-pl.
++// PAIR=false: 1 row/sub16 (2 rows/warp, 4 passes). PAIR=true: 2 rows/sub16 (4 rows/warp, 2 passes, shared q8_1+dot2).
++template<bool PAIR>
++__global__ void __launch_bounds__(256) native_down_lds_d13_kernel(const unsigned long long* grp_ptr_,
++                                                                  const int32_t* grp_start_,
++                                                                  const int32_t* n_groups_,
++                                                                  const int32_t* ent_dst_,
++                                                                  const block_q8_1* hq_, NativeExpertLayout L,
++                                                                  float* out_) {
++    pdl_trigger();
++    pdl_wait();
++    const unsigned long long* STRATA_PDL_RESTRICT grp_ptr = grp_ptr_;
++    const int32_t* STRATA_PDL_RESTRICT grp_start = grp_start_;
++    const int32_t* STRATA_PDL_RESTRICT n_groups = n_groups_;
++    const int32_t* STRATA_PDL_RESTRICT ent_dst = ent_dst_;
++    const block_q8_1* STRATA_PDL_RESTRICT hq = hq_;
++    float* __restrict__ out = out_;
++    using F = Fmt<13>;
++    extern __shared__ int sh_raw[];
++    const int g = blockIdx.y;
++    if (g >= *n_groups) return;
++    const int e0 = grp_start[g], e1 = grp_start[g + 1];
++    if (e0 >= e1) return;
++    const int tid = threadIdx.x;
++    const int sub_row = tid >> 4;
++    const int t16 = tid & 15;
++    const int kbx = t16 / F::ipb, iqs = F::step * (t16 % F::ipb);
++    const int hb = (int) (L.n_ff / 32);
++    const int nrow = (int) L.n_embd;
++    const uint8_t* blob = (const uint8_t*) grp_ptr[g];
++    const block_q8_1* sh = (const block_q8_1*) sh_raw;
++    for (int c0 = e0; c0 < e1; c0 += LDS_NT) {
++        const int cn = min(LDS_NT, e1 - c0);
++        __syncthreads();
++        {
++            const int* src = (const int*) (hq + (size_t) c0 * hb);
++            for (int i = tid; i < cn * hb * 9; i += 256) sh_raw[i] = __ldg(src + i);
++        }
++        __syncthreads();
++        if constexpr (PAIR) {
++            for (int p = 0; p < 2; ++p) {
++                const int r0 = blockIdx.x * LDS_RB + p * 32 + sub_row;
++                const int r1 = r0 + 16;
++                if (r0 >= nrow) break;
++                const bool two = r1 < nrow;
++                const uint8_t* w0 = blob + L.down_off + (size_t) r0 * L.d_row;
++                const uint8_t* w1 = blob + L.down_off + (size_t) (two ? r1 : r0) * L.d_row;
++                const auto rw0 = Split<13>::template load<false>(w0, kbx, iqs, nullptr);
++                const auto rw1 = Split<13>::template load<false>(w1, kbx, iqs, nullptr);
++                auto pass16 = [&](auto ntc) {
++                    constexpr int NTC = decltype(ntc)::value;
++                    float s0[NTC], s1[NTC];
++#pragma unroll
++                    for (int j = 0; j < NTC; ++j) {
++                        s0[j] = 0.0f; s1[j] = 0.0f;
++                        const block_q8_1* xk = sh + (size_t) j * hb + kbx * (F::qk / 32);
++                        Split<13>::apply_pair(rw0, rw1, xk, iqs, s0[j], s1[j]);
++                    }
++#pragma unroll
++                    for (int j = 0; j < NTC; ++j) {
++                        float v0 = s0[j], v1 = s1[j];
++#pragma unroll
++                        for (int o = 8; o > 0; o >>= 1) {
++                            v0 += __shfl_xor_sync(0xffffffffu, v0, o);
++                            v1 += __shfl_xor_sync(0xffffffffu, v1, o);
++                        }
++                        if (t16 == 0) {
++                            float* dst = out + (size_t) ent_dst[c0 + j] * L.n_embd;
++                            dst[r0] = v0;
++                            if (two) dst[r1] = v1;
++                        }
++                    }
++                };
++                switch (cn) {
++                    case 1: pass16(std::integral_constant<int, 1>{}); break;
++                    case 2: pass16(std::integral_constant<int, 2>{}); break;
++                    case 3: pass16(std::integral_constant<int, 3>{}); break;
++                    default: pass16(std::integral_constant<int, 4>{}); break;
++                }
++            }
++        } else {
++            for (int p = 0; p < 4; ++p) {
++                const int r = blockIdx.x * LDS_RB + p * 16 + sub_row;
++                if (r >= nrow) break;
++                const uint8_t* w = blob + L.down_off + (size_t) r * L.d_row;
++                const auto rw = Split<13>::template load<false>(w, kbx, iqs, nullptr);
++                auto pass16 = [&](auto ntc) {
++                    constexpr int NTC = decltype(ntc)::value;
++                    float s[NTC];
++#pragma unroll
++                    for (int j = 0; j < NTC; ++j) {
++                        const block_q8_1* xk = sh + (size_t) j * hb + kbx * (F::qk / 32);
++                        s[j] = Split<13>::apply(rw, xk, iqs);
++                    }
++#pragma unroll
++                    for (int j = 0; j < NTC; ++j) {
++                        float v = s[j];
++#pragma unroll
++                        for (int o = 8; o > 0; o >>= 1) v += __shfl_xor_sync(0xffffffffu, v, o);
++                        if (t16 == 0) out[(size_t) ent_dst[c0 + j] * L.n_embd + r] = v;
++                    }
++                };
++                switch (cn) {
++                    case 1: pass16(std::integral_constant<int, 1>{}); break;
++                    case 2: pass16(std::integral_constant<int, 2>{}); break;
++                    case 3: pass16(std::integral_constant<int, 3>{}); break;
++                    default: pass16(std::integral_constant<int, 4>{}); break;
++                }
++            }
++        }
++    }
++}
++
+ bool gu_nt512() {
+     static const int env = [] { const char* v = std::getenv("STRATA_GU_NT512"); return v == nullptr || v[0] == '\0' ? -1 : (v[0] != '0' ? 1 : 0); }();
+     if (env >= 0) return env == 1;
+@@ -8191,6 +8310,7 @@ void native_expert_grouped(const NativeExpertLayout& L, const unsigned long long
+ #define STRATA_DOWN_LDS_PDL_512(T) launch_pdl(native_down_lds_kernel<T, 512>, gl, dim3(512), sh, s, grp_ptr, grp_start, n_groups, ent_dst, hq, L, out)
+ #define STRATA_DOWN_LDS_PDL_512_PAIR(T) launch_pdl(native_down_lds_kernel<T, 512, false, false, false, true>, gl, dim3(512), sh, s, grp_ptr, grp_start, n_groups, ent_dst, hq, L, out)
+         const bool qpair_d = sm61_qpair_on();
++        const int d13m = sm61_d13_mode();
+ #if defined(STRATA_Q4_OPT) && !defined(__HIPCC__) && (STRATA_VERIFY_MAX_T > 8)
+         if (w64_tc_hot_dn) {
+ #define STRATA_DOWN_LDS_PDL_512_COLD(T) launch_pdl(native_down_lds_kernel<T, 512, true>, gl, dim3(512), sh, s, grp_ptr, grp_start, n_groups, ent_dst, hq, L, out)
+@@ -8226,7 +8346,13 @@ void native_expert_grouped(const NativeExpertLayout& L, const unsigned long long
+             case 10: STRATA_DOWN_LDS_PDL(10); break;
+             case 11: STRATA_DOWN_LDS_PDL(11); break;
+             case 12: if (halo_sub512) STRATA_DOWN_LDS_PDL_H(12); else if (qpair_d) STRATA_DOWN_LDS_PDL_PAIR(12); else STRATA_DOWN_LDS_PDL(12); break;
+-            case 13: if (halo_sub512) STRATA_DOWN_LDS_PDL_H(13); else if (qpair_d) STRATA_DOWN_LDS_PDL_PAIR(13); else STRATA_DOWN_LDS_PDL(13); break;
++            case 13:
++                if (halo_sub512) STRATA_DOWN_LDS_PDL_H(13);
++                else if (d13m == 1 && L.n_ff == 512) launch_pdl(native_down_lds_d13_kernel<false>, gl, dim3(256), sh, s, grp_ptr, grp_start, n_groups, ent_dst, hq, L, out);
++                else if (d13m == 2 && L.n_ff == 512) launch_pdl(native_down_lds_d13_kernel<true>, gl, dim3(256), sh, s, grp_ptr, grp_start, n_groups, ent_dst, hq, L, out);
++                else if (qpair_d) STRATA_DOWN_LDS_PDL_PAIR(13);
++                else STRATA_DOWN_LDS_PDL(13);
++                break;
+ #ifdef STRATA_Q6K_EXPERTS
+             case 14: if (halo_sub512) STRATA_DOWN_LDS_PDL_H(14); else if (qpair_d) STRATA_DOWN_LDS_PDL_PAIR(14); else STRATA_DOWN_LDS_PDL(14); break;
+ #endif

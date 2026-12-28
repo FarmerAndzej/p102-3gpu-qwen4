@@ -1,0 +1,97 @@
+diff --git a/engine/include/strata/core/layer.hpp b/engine/include/strata/core/layer.hpp
+index faee28a..bab1100 100644
+--- a/engine/include/strata/core/layer.hpp
++++ b/engine/include/strata/core/layer.hpp
+@@ -312,6 +312,10 @@ int64_t qsa_kv_resident();
+ /// The fewest resident cells a streamed layer may have: one verify window's selections (8 queries x 2,051 cells
+ /// in whole blocks) must fit at once, with room to spare.
+ int64_t qsa_kv_resident_min();
++/// CL-014: the KV window (cells) for a session whose first layer is `layer_lo`.  With --kv-resident set and
++/// STRATA_KV_RESIDENT_TAIL="L:W[,L:W...]" a session starting at layer >= L keeps max(W, the global window) cells;
++/// the last matching pair wins.  Without the variable (or with --kv-resident 0) it is the global window unchanged.
++int64_t qsa_kv_resident_for_layer(int64_t layer_lo);
+ /// Pinned host bytes the streamed states hold (their host copies).
+ uint64_t qsa_kv_host_bytes();
+ /// Plan v0.3 P7: store K/V as INT8 with FP16 scales per 64 values (half the VRAM of FP16). Set before sizing and
+diff --git a/engine/src/core/layer.cpp b/engine/src/core/layer.cpp
+index 933b560..4238d29 100644
+--- a/engine/src/core/layer.cpp
++++ b/engine/src/core/layer.cpp
+@@ -1,5 +1,6 @@
+ 
+ // src/core/layer.cpp - the GDN layer, composed.  See the header for the operation order and its traps.
++#include <utility>
+ #include "strata/core/layer.hpp"
+ #include "strata/core/pin_budget.hpp"
+ #include "strata/core/native_dense.hpp"
+@@ -796,6 +797,35 @@ int64_t qsa_kv_resident_min() {
+ }
+ uint64_t qsa_kv_host_bytes() { return g_kv_host_bytes; }
+ 
++int64_t qsa_kv_resident_for_layer(int64_t layer_lo) {
++    if (g_kv_resident <= 0) return g_kv_resident;   // no streaming: nothing to widen
++    static const std::vector<std::pair<int64_t, int64_t>> tail = [] {
++        std::vector<std::pair<int64_t, int64_t>> v;
++        const char* e = std::getenv("STRATA_KV_RESIDENT_TAIL");
++        for (const char* q = e; q != nullptr && *q != 0;) {
++            char* end = nullptr;
++            const long long l = std::strtoll(q, &end, 10);
++            if (end == q || *end != ':') break;
++            const char* w0 = end + 1;
++            const long long w = std::strtoll(w0, &end, 10);
++            if (end == w0) break;
++            if (l >= 0 && w > 0) v.emplace_back((int64_t) l, (int64_t) w);
++            q = *end == ',' ? end + 1 : end;
++            if (*end != ',') break;
++        }
++        if (!v.empty()) {
++            std::fprintf(stderr, "strata generate: CL-014 STRATA_KV_RESIDENT_TAIL:");
++            for (const auto& x : v) std::fprintf(stderr, " layers >= %lld keep %lld cells", (long long) x.first, (long long) x.second);
++            std::fprintf(stderr, "\n");
++        }
++        return v;
++    }();
++    int64_t w = g_kv_resident;
++    for (const auto& x : tail)
++        if (layer_lo >= x.first) w = std::max(g_kv_resident, x.second);
++    return w;
++}
++
+ uint64_t qsa_state_bytes(const ModelGeometry& g, int64_t max_cells, bool with_rope, int64_t ring_cells) {
+     const QsaShapes s = qsa_shapes(g);
+     const KvPlan p = kv_plan(s, max_cells, ring_cells);
+diff --git a/engine/src/core/session.cpp b/engine/src/core/session.cpp
+index a8806b2..4fef8c8 100644
+--- a/engine/src/core/session.cpp
++++ b/engine/src/core/session.cpp
+@@ -52,9 +52,22 @@ static uint64_t ple_hist_bytes() {
+     return (uint64_t) strata::kernels::NG_HIST * strata::kernels::NG_HC_DIM * sizeof(float);
+ }
+ 
++namespace {
++/// CL-014: the KV window of the session being sized or built, restored on scope exit (start-up is single-threaded).
++struct KvWindowScope {
++    int64_t prev;
++    explicit KvWindowScope(int64_t layer_lo) : prev(qsa_kv_resident()) {
++        const int64_t w = qsa_kv_resident_for_layer(layer_lo);
++        if (w != prev) qsa_set_kv_resident(w);
++    }
++    ~KvWindowScope() { qsa_set_kv_resident(prev); }
++};
++}  // namespace
++
+ uint64_t session_bytes(const ModelGeometry& g, int64_t max_cells, int64_t k, int64_t layer_lo, int64_t layer_hi) {
+     if (layer_hi < 0 || layer_hi > g.n_layers) layer_hi = g.n_layers;
+     if (layer_lo < 0) layer_lo = 0;
++    const KvWindowScope kv_scope(layer_lo);
+     // QSA layers are `l % interval == interval-1`, so exactly `bound / interval` of them live below `bound`
+     const int64_t I = std::max<int64_t>(g.qsa_interval, 1);
+     const int64_t q_lo = layer_lo / I, q_hi = layer_hi / I;
+@@ -84,6 +97,7 @@ uint64_t session_init(const ModelGeometry& g, int64_t max_cells, int64_t k, void
+                       int64_t layer_lo, int64_t layer_hi) {
+     if (layer_hi < 0 || layer_hi > g.n_layers) layer_hi = g.n_layers;
+     if (layer_lo < 0) layer_lo = 0;
++    const KvWindowScope kv_scope(layer_lo);
+     uint8_t* p = (uint8_t*) base;
+     uint64_t used = 0;
+     auto take = [&](uint64_t bytes) {
