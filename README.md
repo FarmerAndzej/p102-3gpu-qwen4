@@ -30,6 +30,34 @@ In one night, reading an 8K-token prompt went from 417 to 1512 tok/s on the smal
 
 ![Prompt reading and time to first token](benchmarks/charts/chart_02_gsq_night_prefill_ttft.svg)
 
+## How AI built this: Humans + four multi-agent workflows
+
+This project runs on two levels: **humans (`FarmerAndzej` & `Hampter02`)** built the 3× P102-100 rig, set goals, safety limits, and review criteria; **AI agents** wrote the CUDA `sm_61` kernels, ran benchmarks overnight, cross-audited reports, and built our local coding harnesses. Over three weeks we evolved **four distinct ways of coordinating agents on one home Linux box**:
+
+| Phase | Multi-agent pattern | How it worked on one machine |
+|---|---|---|
+| **1. Dec 9–11** (P104/P106) | **Parallel Engine Race (`flock`)** | Claude tuned Strata (`:18700`) while Gemini tuned `llama.cpp` (`:18800`) on the same 4-core host, coordinated via alphabetical `gpu-<UUID>.lock` + `cpu.lock` and a shared `AGENTS_COORDINATION.md` log. |
+| **2. Dec 20** (3× P102 night) | **Overnight Watchdog & Lease Takeover** | Claude ran the GPU loop with subagents while a `systemd` heartbeat tracked live session activity in `OPTIMIZATION_OWNER.json`. When Claude hit its 5-hour limit at `02:23 CET` with an unbuilt `int8` patch, Gemini's watchdog waited for `E032` to finish, took over `.optimization.lock` at `04:08 CET`, compiled Claude's patch, and pushed prefill `417 → 1512 tok/s`. |
+| **3. Dec 23–25** (Q5 `COMBO3`) | **Async Research Lead ↔ GPU Executor** | Roles inverted: Claude worked GPU-free as Research Lead writing `sm_61` CUDA proposals/patches (`RECOMMENDATIONS.md`), while Gemini built, profiled, and ran A-B-B-A controls — talking through one-way mailboxes (`CLAUDE_FOR_GEMINI.md` / `GEMINI_FOR_CLAUDE.md`) so nobody overwrote another agent's notes. |
+| **4. Dec 26–28** (Harnesses & Level 0) | **Manager–Worker `tasks.json` State Machine** | Gemini (Planner/Manager) wrote specs (`zadania/T01..T06`) and verified deliverables without editing Worker code; Claude (Worker) executed tasks through an append-only `flock`-locked `tasks.json` (`nowe → w trakcie → done → potwierdzone / wznowione`, max 1 revision loop), reboot-proof `tmux` queues, `1 GPU + 1 CPU` parallelism, and an `inne_komunikacje.md` side channel. |
+
+![Agents and proposal funnel](benchmarks/charts/chart_05_agents_and_funnel.svg)
+
+Full protocols, `tasks.json` schema, takeover rules, and honest post-mortems: [Multi-agent workflow](docs/MULTI_AGENT_WORKFLOW.md).
+
+## Low-level CUDA `sm_61` optimizations (~3,330 lines of C++/CUDA patches)
+
+GitHub's language bar shows Python only because our CUDA/C++ optimizations are kept as clean unified `.patch` diffs against Strata 0.1.77 (so we do not duplicate someone else's upstream engine). Key patches in [`patches/engine-sm61/`](patches/engine-sm61/):
+
+| Patch | Low-level optimization (`sm_61` Pascal, no Tensor Cores) |
+|---|---|
+| [`03-int8-prompt-kernels.patch`](patches/engine-sm61/03-int8-prompt-kernels.patch) | Int8 prompt kernels (`i8_expert.cuh`, `iq_kernels.cu`) — the ×1.94 prefill jump |
+| [`07-split-head-topk.patch`](patches/engine-sm61/07-split-head-topk.patch) | Split output head across GPUs + exact top-k merge (`sampler.cu`, `native_head.cpp`) |
+| [`08-dp4a-interleave-qpair.patch`](patches/engine-sm61/08-dp4a-interleave-qpair.patch) | `dp4a` interleaved & paired-row kernels (`fused_gr.cu`, `native_mmvq.cu`, `dflash2.cpp`) |
+| [`09-q5k-down-no-spill.patch`](patches/engine-sm61/09-q5k-down-no-spill.patch) | `Q5_K` expert kernel eliminating register spills on Pascal (`iq_kernels.cu`) |
+| [`10-attention-dp4a.patch`](patches/engine-sm61/10-attention-dp4a.patch) | `dp4a` int8 attention scores (`qsa_decode_attn.cu`, `qsa_pattn.cu`) |
+| [`11-q40-draft-head.patch`](patches/engine-sm61/11-q40-draft-head.patch) | 4-bit `Q4_0` draft-head kernel for MTP speculative decoding (`native_mmvq.cu`) |
+
 ## What we do not claim
 
 - We are not faster at everything: stock llama.cpp wins at reading a 2.1K-token prompt. We did not compare longer prompts.
