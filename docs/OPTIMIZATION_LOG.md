@@ -4,7 +4,7 @@ Percentages are given only inside one stage: same model file, weights, sampling 
 
 ## Stage 1: one P106-090, 5 December, UD-Q4_K_XL
 
-This is the only stage with a stock engine at the start and a full record on the same card.
+This is the only stage whose work started from a stock engine with a full record on the same card. On the P102 cards the stock engines were measured afterwards, on 28 December.
 
 | Step | Prompt reading, 1.8K tokens | First token, 6.5K prompt | Decode |
 |---|---:|---:|---:|
@@ -58,6 +58,19 @@ E259 → E387 is +6.9% median and +5.9% mean. At 8K tokens it is +18.8%. E259 is
 **Production weights, production sampling.** This is what a user feels. E234 → E389 is +2.5% median and +4.4% mean, from different sessions. E285 had a higher median than COMBO3 (113.8 against 108.9) and a lower mean. A paired test is still missing. The draft step did get shorter: 2.33 → 1.63 ms per window (E285 → E389, −30%).
 
 ![Q5 progress](../benchmarks/charts/chart_03_q5_honest_progress.svg)
+
+## Level 0, measured afterwards
+
+One session on 28 December, Q5_K_S, greedy, `quick` suite.
+
+| Setup | Decode S: median / mean | Prompt reading, 2.1K tokens | First token, 2.1K prompt |
+|---|---:|---:|---:|
+| Stock llama.cpp b13269 | 44.7 / 44.5 | 907 | 3.2 s |
+| Stock Strata 0.1.77, no tuning variables | 63.3 / 63.1 | 249 | 8.6 s |
+| COMBO3, same original weights | 109.8 / 108.5 | 291 | 7.4 s |
+| COMBO3 as deployed | 114.7 / 112.7 | 265 | 8.3 s |
+
+Decode more than doubled against llama.cpp, but prompt reading at this length is about three times slower. The setups also differ in context length and draft heads.
 
 ## Long prompts
 

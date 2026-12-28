@@ -12,6 +12,16 @@ AI agents wrote the CUDA kernels for them and measured the results. A person set
 | Decode with a 153K-token prompt | 86 tok/s | E388, one run |
 | Context limit | 262 144 tokens configured; the longest prompt we measured has 152 604 | E388 |
 
+**Against stock engines,** measured in one session on the same cards and original Q5 weights (greedy, short prompts, n=12):
+
+| Engine | Decode, median | Reading a 2.1K-token prompt | First token of that prompt |
+|---|---:|---:|---:|
+| Stock llama.cpp b13269 | 44.7 tok/s | **907 tok/s** | **3.2 s** |
+| Stock Strata 0.1.77 | 63.3 tok/s | 249 tok/s | 8.6 s |
+| COMBO3 | **109.8 tok/s** | 291 tok/s | 7.4 s |
+
+COMBO3 writes about 2.5 times faster than stock llama.cpp. **Stock llama.cpp reads a prompt of this size about three times faster than we do.** These are whole setups: context length and draft heads differ, see the [data notes](benchmarks/README.md).
+
 ![From stock engines to the current build](benchmarks/charts/chart_01_zero_to_hero.svg)
 
 ## The biggest measured gain
@@ -22,6 +32,8 @@ In one night, reading an 8K-token prompt went from 417 to 1512 tok/s on the smal
 
 ## What we do not claim
 
+- We are not faster at everything: stock llama.cpp wins at reading a 2.1K-token prompt. We did not compare longer prompts.
+- A larger conversation cache returns to a 44K-token chat in 0.9 s instead of 68 s, but the answers are not bit-exact. We do not know the cause or whether quality changes, so it is not deployed.
 - The Q5 gain under production sampling is small and not proven: +2.5% median between two different sessions. What is clear is the draft step, 30% shorter than in an earlier build of the same week.
 - Our best number, 118.6 tok/s (E365), belongs to a build that was never deployed.
 - Results for the GSQ and Q5 files are never compared with each other. They are different models on disk.
