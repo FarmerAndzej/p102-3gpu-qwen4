@@ -5,7 +5,7 @@
 
 Optional files (a panel says "not measured yet" while its file is missing):
   results_z0.jsonl      one line per arm, same shape as experiments.jsonl plus:
-                        arm "Z0_L0" | "Z0_S0" | "Z0_S0_GSQ" | "Z0_R0", quant "Q5" | "GSQ", engine_label,
+                        arm "Z0_L0" | "Z0_S0" | "Z0_S0_GSQ" | "Z0_R0_ORIG" | "Z0_R0", quant "Q5" | "GSQ", engine_label,
                         status "ok" | "failed", note. The last line of an arm wins.
   conv_cache_test.json  {"rows": [{"setting": "current" | "proposed", "main_tokens": N, "reused": N, "prompt_ms": N}],
                          "outputs_identical": true | false}
@@ -126,16 +126,16 @@ def chart_1(d):
         'Decode speed on four short prompts, tokens per second. Bars are medians; higher is better.',
         'Compare bars only inside one panel: model file, weights, sampling and test suite differ between panels.'])
     c.y = c.panel('Level 0 and today, measured in one session', 'Stock llama.cpp, stock Strata and COMBO3 on the same cards; greedy, quick suite')
-    q5 = [a for a in ('Z0_L0', 'Z0_S0', 'Z0_R0') if a in d.z0]
+    q5 = [a for a in ('Z0_L0', 'Z0_S0', 'Z0_R0_ORIG', 'Z0_R0') if a in d.z0]
     for quant, arms in (('Q5', q5), ('GSQ', [a for a in d.z0 if a not in q5])):
         ok = [d.z0[a] for a in arms if d.z0[a]['status'] == 'ok']
         if ok and quant == 'GSQ':
             c.y = c.panel('Level 0 fallback on the smaller GSQ file', 'Not comparable with the Q5 bars above')
         if ok:
-            rows = [d.decode(r, r['engine_label'], 'c1' if r['arm'] == 'Z0_R0' else 'soft') for r in ok]
+            rows = [d.decode(r, r['engine_label'], 'c1' if r['arm'].startswith('Z0_R0') else 'soft') for r in ok]
             c.bars(rows, 'tok/s', 140, ticks=7)
             for field, name, unit in (('prefill_tok_s', 'Prompt reading, about 2K tokens', 'tok/s'),):
-                got = [(r['engine_label'], median(r, 'B', field), f"n={r['per_test']['B'][field]['n']}", 'c1' if r['arm'] == 'Z0_R0' else 'soft') for r in ok if median(r, 'B', field)]
+                got = [(r['engine_label'], median(r, 'B', field), f"n={r['per_test']['B'][field]['n']}", 'c1' if r['arm'].startswith('Z0_R0') else 'soft') for r in ok if median(r, 'B', field)]
                 if got:
                     c.y = c.panel(name, 'Same session, test B')
                     top = max(v for _, v, _, _ in got)
