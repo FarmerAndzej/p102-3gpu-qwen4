@@ -1,0 +1,245 @@
+{
+ "arms": {
+  "current": {
+   "flags": {},
+   "mem_available_mib": {
+    "przed_startem": 20646,
+    "po_zaladowaniu": 13447,
+    "najmniej": 13247,
+    "na_koncu": 13263
+   },
+   "requests": [
+    {
+     "who": "rozgrzewka",
+     "prompt_tokens": 33,
+     "reused": 0,
+     "prompt_ms": 341.0,
+     "ttft_ms": 381.3,
+     "passes": 1
+    },
+    {
+     "who": "main_6000",
+     "prompt_tokens": 6046,
+     "reused": 0,
+     "prompt_ms": 12740.0,
+     "ttft_ms": 12784.6,
+     "passes": 1
+    },
+    {
+     "who": "sprawdzacz_6000",
+     "prompt_tokens": 2121,
+     "reused": 0,
+     "prompt_ms": 6995.0,
+     "ttft_ms": 7020.3,
+     "passes": 1
+    },
+    {
+     "who": "powrot_6000",
+     "prompt_tokens": 6281,
+     "reused": 0,
+     "prompt_ms": 11774.0,
+     "ttft_ms": 11799.8,
+     "passes": 1
+    },
+    {
+     "who": "main_38000",
+     "prompt_tokens": 44212,
+     "reused": 0,
+     "prompt_ms": 68710.0,
+     "ttft_ms": 68804.5,
+     "passes": 1
+    },
+    {
+     "who": "sprawdzacz_38000",
+     "prompt_tokens": 2122,
+     "reused": 0,
+     "prompt_ms": 6933.0,
+     "ttft_ms": 6956.5,
+     "passes": 1
+    },
+    {
+     "who": "powrot_38000",
+     "prompt_tokens": 44447,
+     "reused": 0,
+     "prompt_ms": 68389.0,
+     "ttft_ms": 68430.0,
+     "passes": 1
+    }
+   ],
+   "status": "ok"
+  },
+  "proposed": {
+   "flags": {
+    "--prompt-cache": "4",
+    "--conversation-cache-mib": "2048",
+    "--conversation-cache-slots": "3",
+    "--conversation-cache-min-free-mib": "2048"
+   },
+   "mem_available_mib": {
+    "przed_startem": 20596,
+    "po_zaladowaniu": 13015,
+    "najmniej": 12527,
+    "na_koncu": 12673
+   },
+   "requests": [
+    {
+     "who": "rozgrzewka",
+     "prompt_tokens": 33,
+     "reused": 0,
+     "prompt_ms": 363.0,
+     "ttft_ms": 411.2,
+     "passes": 1
+    },
+    {
+     "who": "main_6000",
+     "prompt_tokens": 6046,
+     "reused": 0,
+     "prompt_ms": 12039.0,
+     "ttft_ms": 12087.5,
+     "passes": 1
+    },
+    {
+     "who": "sprawdzacz_6000",
+     "prompt_tokens": 2121,
+     "reused": 0,
+     "prompt_ms": 7163.0,
+     "ttft_ms": 7188.3,
+     "passes": 1
+    },
+    {
+     "who": "powrot_6000",
+     "prompt_tokens": 6281,
+     "reused": 6245,
+     "prompt_ms": 637.0,
+     "ttft_ms": 661.0,
+     "passes": 1
+    },
+    {
+     "who": "main_38000",
+     "prompt_tokens": 44212,
+     "reused": 0,
+     "prompt_ms": 68125.0,
+     "ttft_ms": 68218.9,
+     "passes": 1
+    },
+    {
+     "who": "sprawdzacz_38000",
+     "prompt_tokens": 2122,
+     "reused": 0,
+     "prompt_ms": 9277.0,
+     "ttft_ms": 9306.5,
+     "passes": 1
+    },
+    {
+     "who": "powrot_38000",
+     "prompt_tokens": 44447,
+     "reused": 44411,
+     "prompt_ms": 889.0,
+     "ttft_ms": 944.1,
+     "passes": 1
+    }
+   ],
+   "status": "ok"
+  },
+  "current_again": {
+   "flags": {},
+   "mem_available_mib": {
+    "przed_startem": 19381,
+    "po_zaladowaniu": 11917,
+    "najmniej": 9358,
+    "na_koncu": 9783
+   },
+   "requests": [
+    {
+     "who": "rozgrzewka",
+     "prompt_tokens": 33,
+     "reused": 0,
+     "prompt_ms": 386.0,
+     "ttft_ms": 443.5,
+     "passes": 1
+    },
+    {
+     "who": "main_6000",
+     "prompt_tokens": 6046,
+     "reused": 0,
+     "prompt_ms": 12395.0,
+     "ttft_ms": 12806.1,
+     "passes": 1
+    },
+    {
+     "who": "sprawdzacz_6000",
+     "prompt_tokens": 2121,
+     "reused": 0,
+     "prompt_ms": 6958.0,
+     "ttft_ms": 6997.2,
+     "passes": 1
+    },
+    {
+     "who": "powrot_6000",
+     "prompt_tokens": 6281,
+     "reused": 0,
+     "prompt_ms": 12038.0,
+     "ttft_ms": 12070.4,
+     "passes": 1
+    },
+    {
+     "who": "main_38000",
+     "prompt_tokens": 44212,
+     "reused": 0,
+     "prompt_ms": 67961.0,
+     "ttft_ms": 69189.4,
+     "passes": 1
+    },
+    {
+     "who": "sprawdzacz_38000",
+     "prompt_tokens": 2122,
+     "reused": 0,
+     "prompt_ms": 6957.0,
+     "ttft_ms": 6981.3,
+     "passes": 1
+    },
+    {
+     "who": "powrot_38000",
+     "prompt_tokens": 44447,
+     "reused": 0,
+     "prompt_ms": 68337.0,
+     "ttft_ms": 68380.8,
+     "passes": 1
+    }
+   ],
+   "status": "ok"
+  }
+ },
+ "rows": [
+  {
+   "setting": "current",
+   "main_tokens": 6281,
+   "reused": 0,
+   "prompt_ms": 11774.0
+  },
+  {
+   "setting": "current",
+   "main_tokens": 44447,
+   "reused": 0,
+   "prompt_ms": 68389.0
+  },
+  {
+   "setting": "proposed",
+   "main_tokens": 6281,
+   "reused": 6245,
+   "prompt_ms": 637.0
+  },
+  {
+   "setting": "proposed",
+   "main_tokens": 44447,
+   "reused": 44411,
+   "prompt_ms": 889.0
+  }
+ ],
+ "different_requests": [
+  "powrot_6000",
+  "powrot_38000"
+ ],
+ "outputs_identical": false,
+ "control_different_requests": []
+}

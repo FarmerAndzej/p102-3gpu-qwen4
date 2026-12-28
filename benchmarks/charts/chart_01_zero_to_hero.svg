@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 725" width="1000" height="725" role="img" aria-label="From stock engines to the current build on 3x P102-100">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 1039" width="1000" height="1039" role="img" aria-label="From stock engines to the current build on 3x P102-100">
 <style>
 svg{--bg:#fff;--ink:#191919;--ink2:#666;--grid:#e7e7e7;--axis:#c2c2c2;--c1:#257de0;--c2:#f47230;--c3:#00b894;--c4:#f2a600;--c5:#ee7fac;--c6:#008a17;--soft:#9dc8f7;--good:#0aac23;--mute:#c2c2c2}
 @media(prefers-color-scheme:dark){svg{--bg:#191919;--ink:#efefef;--ink2:#9c9c9c;--grid:#303030;--axis:#474747;--c1:#338ced;--c2:#e76624;--c3:#00a888;--c4:#d28e05;--c5:#e24d8b;--c6:#0aac23;--soft:#1757ac;--mute:#5a5a5a}}
@@ -6,98 +6,157 @@ text{font-family:system-ui,-apple-system,"Segoe UI",Roboto,"DejaVu Sans",sans-se
 .h{font-size:21px;font-weight:650}.s,.n,.t{fill:var(--ink2)}.s{font-size:13px}.n{font-size:12px}.t{font-size:11px}
 .p{font-size:15px;font-weight:600}.v{font-weight:600}.g{stroke:var(--grid)}.a{stroke:var(--axis)}
 </style>
-<rect width="1000" height="725" style="fill:var(--bg)"/>
+<rect width="1000" height="1039" style="fill:var(--bg)"/>
 <text x="28.0" y="40.0" class="h" text-anchor="start">From stock engines to the current build on 3x P102-100</text>
-<text x="28.0" y="60.0" class="s" text-anchor="start">Decode speed on four short prompts, tokens per second. Bars are medians; higher is better.</text>
+<text x="28.0" y="60.0" class="s" text-anchor="start">Decode speed on four short prompts, and prompt reading in one panel. Medians in tokens per second; higher is better.</text>
 <text x="28.0" y="80.0" class="s" text-anchor="start">Compare bars only inside one panel: model file, weights, sampling and test suite differ between panels.</text>
 <text x="28.0" y="126.0" class="p" text-anchor="start">Level 0 and today, measured in one session</text>
-<text x="28.0" y="144.0" class="n" text-anchor="start">Stock llama.cpp, stock Strata and COMBO3 on the same cards; greedy, quick suite</text>
-<text x="28.0" y="174.0" class="n" text-anchor="start">Not measured yet. This panel fills in from data/results_z0.jsonl.</text>
-<text x="28.0" y="220.0" class="p" text-anchor="start">Night of 20 December: Qwen4-35B-A3B GSQ (IQ3_XXS)</text>
-<text x="28.0" y="238.0" class="n" text-anchor="start">Greedy. The starting point was already a tuned build, not a stock engine</text>
-<line x1="330.0" y1="250.0" x2="330.0" y2="310.0" class="a"/>
-<text x="330.0" y="325.0" class="t" text-anchor="middle">0</text>
-<line x1="375.7" y1="250.0" x2="375.7" y2="310.0" class="g"/>
-<text x="375.7" y="325.0" class="t" text-anchor="middle">20</text>
-<line x1="421.4" y1="250.0" x2="421.4" y2="310.0" class="g"/>
-<text x="421.4" y="325.0" class="t" text-anchor="middle">40</text>
-<line x1="467.1" y1="250.0" x2="467.1" y2="310.0" class="g"/>
-<text x="467.1" y="325.0" class="t" text-anchor="middle">60</text>
-<line x1="512.9" y1="250.0" x2="512.9" y2="310.0" class="g"/>
-<text x="512.9" y="325.0" class="t" text-anchor="middle">80</text>
-<line x1="558.6" y1="250.0" x2="558.6" y2="310.0" class="g"/>
-<text x="558.6" y="325.0" class="t" text-anchor="middle">100</text>
-<line x1="604.3" y1="250.0" x2="604.3" y2="310.0" class="g"/>
-<text x="604.3" y="325.0" class="t" text-anchor="middle">120</text>
-<line x1="650.0" y1="250.0" x2="650.0" y2="310.0" class="g"/>
-<text x="650.0" y="325.0" class="t" text-anchor="middle">140 tok/s</text>
-<text x="320.0" y="269.0" class="" text-anchor="end">E000 earlier production</text>
-<path d="M330.0 256.0h213.3q4.0 0 4.0 4.0v10.0q0 4.0 -4.0 4.0h-213.3z" style="fill:var(--soft)"><title>E000 earlier production: 95.1 tok/s</title></path>
-<text x="554.3" y="269.0" class="v" text-anchor="start">95.1</text>
-<text x="720.0" y="269.0" class="n" text-anchor="start">mean 93.4 · n=12 · accept 0.74</text>
-<text x="320.0" y="299.0" class="" text-anchor="end">E075 end of the night</text>
-<path d="M330.0 286.0h248.4q4.0 0 4.0 4.0v10.0q0 4.0 -4.0 4.0h-248.4z" style="fill:var(--c1)"><title>E075 end of the night: 110.4 tok/s</title></path>
-<text x="589.4" y="299.0" class="v" text-anchor="start">110.4</text>
-<text x="720.0" y="299.0" class="n" text-anchor="start">mean 105.2 · n=12 · accept 0.70</text>
-<text x="28.0" y="364.0" class="p" text-anchor="start">Q5_K_S, original weights, 23 December</text>
-<text x="28.0" y="382.0" class="n" text-anchor="start">Greedy, quick suite</text>
-<line x1="330.0" y1="394.0" x2="330.0" y2="484.0" class="a"/>
-<text x="330.0" y="499.0" class="t" text-anchor="middle">0</text>
-<line x1="375.7" y1="394.0" x2="375.7" y2="484.0" class="g"/>
-<text x="375.7" y="499.0" class="t" text-anchor="middle">20</text>
-<line x1="421.4" y1="394.0" x2="421.4" y2="484.0" class="g"/>
-<text x="421.4" y="499.0" class="t" text-anchor="middle">40</text>
-<line x1="467.1" y1="394.0" x2="467.1" y2="484.0" class="g"/>
-<text x="467.1" y="499.0" class="t" text-anchor="middle">60</text>
-<line x1="512.9" y1="394.0" x2="512.9" y2="484.0" class="g"/>
-<text x="512.9" y="499.0" class="t" text-anchor="middle">80</text>
-<line x1="558.6" y1="394.0" x2="558.6" y2="484.0" class="g"/>
-<text x="558.6" y="499.0" class="t" text-anchor="middle">100</text>
-<line x1="604.3" y1="394.0" x2="604.3" y2="484.0" class="g"/>
-<text x="604.3" y="499.0" class="t" text-anchor="middle">120</text>
-<line x1="650.0" y1="394.0" x2="650.0" y2="484.0" class="g"/>
-<text x="650.0" y="499.0" class="t" text-anchor="middle">140 tok/s</text>
-<text x="320.0" y="413.0" class="" text-anchor="end">E093 first Q5 benchmark</text>
-<path d="M330.0 400.0h218.1q4.0 0 4.0 4.0v10.0q0 4.0 -4.0 4.0h-218.1z" style="fill:var(--soft)"><title>E093 first Q5 benchmark: 97.2 tok/s</title></path>
-<text x="559.1" y="413.0" class="v" text-anchor="start">97.2</text>
-<text x="720.0" y="413.0" class="n" text-anchor="start">mean 96.4 · n=12 · accept 0.71</text>
-<text x="320.0" y="443.0" class="" text-anchor="end">E130 older KV cells in RAM</text>
-<path d="M330.0 430.0h227.4q4.0 0 4.0 4.0v10.0q0 4.0 -4.0 4.0h-227.4z" style="fill:var(--soft)"><title>E130 older KV cells in RAM: 101.2 tok/s</title></path>
-<text x="568.4" y="443.0" class="v" text-anchor="start">101.2</text>
-<text x="720.0" y="443.0" class="n" text-anchor="start">mean 105.2 · n=12 · accept 0.73</text>
-<text x="320.0" y="473.0" class="" text-anchor="end">E157 output head on two cards</text>
-<path d="M330.0 460.0h236.3q4.0 0 4.0 4.0v10.0q0 4.0 -4.0 4.0h-236.3z" style="fill:var(--c1)"><title>E157 output head on two cards: 105.1 tok/s</title></path>
-<text x="577.3" y="473.0" class="v" text-anchor="start">105.1</text>
-<text x="720.0" y="473.0" class="n" text-anchor="start">mean 110.1 · n=12 · accept 0.73</text>
-<text x="28.0" y="538.0" class="p" text-anchor="start">Q5_K_S, production weights, 24 and 25 December</text>
-<text x="28.0" y="556.0" class="n" text-anchor="start">Greedy, full suite. E365 was the peak but was never deployed; COMBO3 is what runs</text>
-<line x1="330.0" y1="568.0" x2="330.0" y2="658.0" class="a"/>
-<text x="330.0" y="673.0" class="t" text-anchor="middle">0</text>
-<line x1="375.7" y1="568.0" x2="375.7" y2="658.0" class="g"/>
-<text x="375.7" y="673.0" class="t" text-anchor="middle">20</text>
-<line x1="421.4" y1="568.0" x2="421.4" y2="658.0" class="g"/>
-<text x="421.4" y="673.0" class="t" text-anchor="middle">40</text>
-<line x1="467.1" y1="568.0" x2="467.1" y2="658.0" class="g"/>
-<text x="467.1" y="673.0" class="t" text-anchor="middle">60</text>
-<line x1="512.9" y1="568.0" x2="512.9" y2="658.0" class="g"/>
-<text x="512.9" y="673.0" class="t" text-anchor="middle">80</text>
-<line x1="558.6" y1="568.0" x2="558.6" y2="658.0" class="g"/>
-<text x="558.6" y="673.0" class="t" text-anchor="middle">100</text>
-<line x1="604.3" y1="568.0" x2="604.3" y2="658.0" class="g"/>
-<text x="604.3" y="673.0" class="t" text-anchor="middle">120</text>
-<line x1="650.0" y1="568.0" x2="650.0" y2="658.0" class="g"/>
-<text x="650.0" y="673.0" class="t" text-anchor="middle">140 tok/s</text>
-<text x="320.0" y="587.0" class="" text-anchor="end">E259 baseline of the day</text>
-<path d="M330.0 574.0h240.2q4.0 0 4.0 4.0v10.0q0 4.0 -4.0 4.0h-240.2z" style="fill:var(--soft)"><title>E259 baseline of the day: 106.8 tok/s</title></path>
-<text x="581.2" y="587.0" class="v" text-anchor="start">106.8</text>
-<text x="720.0" y="587.0" class="n" text-anchor="start">mean 106.8 · n=12 · accept 0.71</text>
-<text x="320.0" y="617.0" class="" text-anchor="end">E365 COMBO, not deployed</text>
-<path d="M330.0 604.0h267.0q4.0 0 4.0 4.0v10.0q0 4.0 -4.0 4.0h-267.0z" style="fill:var(--soft)"><title>E365 COMBO, not deployed: 118.6 tok/s</title></path>
-<text x="608.0" y="617.0" class="v" text-anchor="start">118.6</text>
-<text x="720.0" y="617.0" class="n" text-anchor="start">mean 116.6 · n=12 · accept 0.72</text>
-<text x="320.0" y="647.0" class="" text-anchor="end">E387 COMBO3, deployed</text>
-<path d="M330.0 634.0h257.1q4.0 0 4.0 4.0v10.0q0 4.0 -4.0 4.0h-257.1z" style="fill:var(--c1)"><title>E387 COMBO3, deployed: 114.2 tok/s</title></path>
-<text x="598.1" y="647.0" class="v" text-anchor="start">114.2</text>
-<text x="720.0" y="647.0" class="n" text-anchor="start">mean 113.0 · n=12 · accept 0.68</text>
-<text x="28.0" y="702.0" class="t" text-anchor="start">Source: experiments.jsonl (suites full and quick), results_z0.jsonl. Accept = share of drafted tokens that were accepted.</text>
+<text x="28.0" y="144.0" class="n" text-anchor="start">Same cards; greedy, quick suite. Whole setups: context length and draft heads differ</text>
+<line x1="330.0" y1="156.0" x2="330.0" y2="276.0" class="a"/>
+<text x="330.0" y="291.0" class="t" text-anchor="middle">0</text>
+<line x1="375.7" y1="156.0" x2="375.7" y2="276.0" class="g"/>
+<text x="375.7" y="291.0" class="t" text-anchor="middle">20</text>
+<line x1="421.4" y1="156.0" x2="421.4" y2="276.0" class="g"/>
+<text x="421.4" y="291.0" class="t" text-anchor="middle">40</text>
+<line x1="467.1" y1="156.0" x2="467.1" y2="276.0" class="g"/>
+<text x="467.1" y="291.0" class="t" text-anchor="middle">60</text>
+<line x1="512.9" y1="156.0" x2="512.9" y2="276.0" class="g"/>
+<text x="512.9" y="291.0" class="t" text-anchor="middle">80</text>
+<line x1="558.6" y1="156.0" x2="558.6" y2="276.0" class="g"/>
+<text x="558.6" y="291.0" class="t" text-anchor="middle">100</text>
+<line x1="604.3" y1="156.0" x2="604.3" y2="276.0" class="g"/>
+<text x="604.3" y="291.0" class="t" text-anchor="middle">120</text>
+<line x1="650.0" y1="156.0" x2="650.0" y2="276.0" class="g"/>
+<text x="650.0" y="291.0" class="t" text-anchor="middle">140 tok/s</text>
+<text x="320.0" y="175.0" class="" text-anchor="end">Stock llama.cpp b13269</text>
+<path d="M330.0 162.0h98.2q4.0 0 4.0 4.0v10.0q0 4.0 -4.0 4.0h-98.2z" style="fill:var(--soft)"><title>Stock llama.cpp b13269: 44.7 tok/s</title></path>
+<text x="439.2" y="175.0" class="v" text-anchor="start">44.7</text>
+<text x="720.0" y="175.0" class="n" text-anchor="start">mean 44.5 · n=12</text>
+<text x="320.0" y="205.0" class="" text-anchor="end">Stock Strata 0.1.77</text>
+<path d="M330.0 192.0h140.7q4.0 0 4.0 4.0v10.0q0 4.0 -4.0 4.0h-140.7z" style="fill:var(--soft)"><title>Stock Strata 0.1.77: 63.3 tok/s</title></path>
+<text x="481.7" y="205.0" class="v" text-anchor="start">63.3</text>
+<text x="720.0" y="205.0" class="n" text-anchor="start">mean 63.1 · n=12 · accept 0.53</text>
+<text x="320.0" y="235.0" class="" text-anchor="end">COMBO3, original weights</text>
+<path d="M330.0 222.0h246.9q4.0 0 4.0 4.0v10.0q0 4.0 -4.0 4.0h-246.9z" style="fill:var(--c1)"><title>COMBO3, original weights: 109.8 tok/s</title></path>
+<text x="587.9" y="235.0" class="v" text-anchor="start">109.8</text>
+<text x="720.0" y="235.0" class="n" text-anchor="start">mean 108.5 · n=12 · accept 0.69</text>
+<text x="320.0" y="265.0" class="" text-anchor="end">COMBO3, deployed</text>
+<path d="M330.0 252.0h258.2q4.0 0 4.0 4.0v10.0q0 4.0 -4.0 4.0h-258.2z" style="fill:var(--c1)"><title>COMBO3, deployed: 114.7 tok/s</title></path>
+<text x="599.2" y="265.0" class="v" text-anchor="start">114.7</text>
+<text x="720.0" y="265.0" class="n" text-anchor="start">mean 112.7 · n=12 · accept 0.68</text>
+<text x="28.0" y="330.0" class="p" text-anchor="start">Prompt reading, about 2K tokens</text>
+<text x="28.0" y="348.0" class="n" text-anchor="start">Same session, test B</text>
+<line x1="330.0" y1="360.0" x2="330.0" y2="480.0" class="a"/>
+<text x="330.0" y="495.0" class="t" text-anchor="middle">0</text>
+<line x1="410.0" y1="360.0" x2="410.0" y2="480.0" class="g"/>
+<text x="410.0" y="495.0" class="t" text-anchor="middle">300</text>
+<line x1="490.0" y1="360.0" x2="490.0" y2="480.0" class="g"/>
+<text x="490.0" y="495.0" class="t" text-anchor="middle">600</text>
+<line x1="570.0" y1="360.0" x2="570.0" y2="480.0" class="g"/>
+<text x="570.0" y="495.0" class="t" text-anchor="middle">900</text>
+<line x1="650.0" y1="360.0" x2="650.0" y2="480.0" class="g"/>
+<text x="650.0" y="495.0" class="t" text-anchor="middle">1200 tok/s</text>
+<text x="320.0" y="379.0" class="" text-anchor="end">Stock llama.cpp b13269</text>
+<path d="M330.0 366.0h237.9q4.0 0 4.0 4.0v10.0q0 4.0 -4.0 4.0h-237.9z" style="fill:var(--soft)"><title>Stock llama.cpp b13269: 907.2 tok/s</title></path>
+<text x="578.9" y="379.0" class="v" text-anchor="start">907.2</text>
+<text x="720.0" y="379.0" class="n" text-anchor="start">n=2</text>
+<text x="320.0" y="409.0" class="" text-anchor="end">Stock Strata 0.1.77</text>
+<path d="M330.0 396.0h62.4q4.0 0 4.0 4.0v10.0q0 4.0 -4.0 4.0h-62.4z" style="fill:var(--soft)"><title>Stock Strata 0.1.77: 249.0 tok/s</title></path>
+<text x="403.4" y="409.0" class="v" text-anchor="start">249.0</text>
+<text x="720.0" y="409.0" class="n" text-anchor="start">n=2</text>
+<text x="320.0" y="439.0" class="" text-anchor="end">COMBO3, original weights</text>
+<path d="M330.0 426.0h73.7q4.0 0 4.0 4.0v10.0q0 4.0 -4.0 4.0h-73.7z" style="fill:var(--c1)"><title>COMBO3, original weights: 291.4 tok/s</title></path>
+<text x="414.7" y="439.0" class="v" text-anchor="start">291.4</text>
+<text x="720.0" y="439.0" class="n" text-anchor="start">n=2</text>
+<text x="320.0" y="469.0" class="" text-anchor="end">COMBO3, deployed</text>
+<path d="M330.0 456.0h66.7q4.0 0 4.0 4.0v10.0q0 4.0 -4.0 4.0h-66.7z" style="fill:var(--c1)"><title>COMBO3, deployed: 265.3 tok/s</title></path>
+<text x="407.7" y="469.0" class="v" text-anchor="start">265.3</text>
+<text x="720.0" y="469.0" class="n" text-anchor="start">n=2</text>
+<text x="28.0" y="534.0" class="p" text-anchor="start">Night of 20 December: Qwen4-35B-A3B GSQ (IQ3_XXS)</text>
+<text x="28.0" y="552.0" class="n" text-anchor="start">Greedy. The starting point was already a tuned build, not a stock engine</text>
+<line x1="330.0" y1="564.0" x2="330.0" y2="624.0" class="a"/>
+<text x="330.0" y="639.0" class="t" text-anchor="middle">0</text>
+<line x1="375.7" y1="564.0" x2="375.7" y2="624.0" class="g"/>
+<text x="375.7" y="639.0" class="t" text-anchor="middle">20</text>
+<line x1="421.4" y1="564.0" x2="421.4" y2="624.0" class="g"/>
+<text x="421.4" y="639.0" class="t" text-anchor="middle">40</text>
+<line x1="467.1" y1="564.0" x2="467.1" y2="624.0" class="g"/>
+<text x="467.1" y="639.0" class="t" text-anchor="middle">60</text>
+<line x1="512.9" y1="564.0" x2="512.9" y2="624.0" class="g"/>
+<text x="512.9" y="639.0" class="t" text-anchor="middle">80</text>
+<line x1="558.6" y1="564.0" x2="558.6" y2="624.0" class="g"/>
+<text x="558.6" y="639.0" class="t" text-anchor="middle">100</text>
+<line x1="604.3" y1="564.0" x2="604.3" y2="624.0" class="g"/>
+<text x="604.3" y="639.0" class="t" text-anchor="middle">120</text>
+<line x1="650.0" y1="564.0" x2="650.0" y2="624.0" class="g"/>
+<text x="650.0" y="639.0" class="t" text-anchor="middle">140 tok/s</text>
+<text x="320.0" y="583.0" class="" text-anchor="end">E000 earlier production</text>
+<path d="M330.0 570.0h213.3q4.0 0 4.0 4.0v10.0q0 4.0 -4.0 4.0h-213.3z" style="fill:var(--soft)"><title>E000 earlier production: 95.1 tok/s</title></path>
+<text x="554.3" y="583.0" class="v" text-anchor="start">95.1</text>
+<text x="720.0" y="583.0" class="n" text-anchor="start">mean 93.4 · n=12 · accept 0.74</text>
+<text x="320.0" y="613.0" class="" text-anchor="end">E075 end of the night</text>
+<path d="M330.0 600.0h248.4q4.0 0 4.0 4.0v10.0q0 4.0 -4.0 4.0h-248.4z" style="fill:var(--c1)"><title>E075 end of the night: 110.4 tok/s</title></path>
+<text x="589.4" y="613.0" class="v" text-anchor="start">110.4</text>
+<text x="720.0" y="613.0" class="n" text-anchor="start">mean 105.2 · n=12 · accept 0.70</text>
+<text x="28.0" y="678.0" class="p" text-anchor="start">Q5_K_S, original weights, 23 December</text>
+<text x="28.0" y="696.0" class="n" text-anchor="start">Greedy, quick suite</text>
+<line x1="330.0" y1="708.0" x2="330.0" y2="798.0" class="a"/>
+<text x="330.0" y="813.0" class="t" text-anchor="middle">0</text>
+<line x1="375.7" y1="708.0" x2="375.7" y2="798.0" class="g"/>
+<text x="375.7" y="813.0" class="t" text-anchor="middle">20</text>
+<line x1="421.4" y1="708.0" x2="421.4" y2="798.0" class="g"/>
+<text x="421.4" y="813.0" class="t" text-anchor="middle">40</text>
+<line x1="467.1" y1="708.0" x2="467.1" y2="798.0" class="g"/>
+<text x="467.1" y="813.0" class="t" text-anchor="middle">60</text>
+<line x1="512.9" y1="708.0" x2="512.9" y2="798.0" class="g"/>
+<text x="512.9" y="813.0" class="t" text-anchor="middle">80</text>
+<line x1="558.6" y1="708.0" x2="558.6" y2="798.0" class="g"/>
+<text x="558.6" y="813.0" class="t" text-anchor="middle">100</text>
+<line x1="604.3" y1="708.0" x2="604.3" y2="798.0" class="g"/>
+<text x="604.3" y="813.0" class="t" text-anchor="middle">120</text>
+<line x1="650.0" y1="708.0" x2="650.0" y2="798.0" class="g"/>
+<text x="650.0" y="813.0" class="t" text-anchor="middle">140 tok/s</text>
+<text x="320.0" y="727.0" class="" text-anchor="end">E093 first Q5 benchmark</text>
+<path d="M330.0 714.0h218.1q4.0 0 4.0 4.0v10.0q0 4.0 -4.0 4.0h-218.1z" style="fill:var(--soft)"><title>E093 first Q5 benchmark: 97.2 tok/s</title></path>
+<text x="559.1" y="727.0" class="v" text-anchor="start">97.2</text>
+<text x="720.0" y="727.0" class="n" text-anchor="start">mean 96.4 · n=12 · accept 0.71</text>
+<text x="320.0" y="757.0" class="" text-anchor="end">E130 older KV cells in RAM</text>
+<path d="M330.0 744.0h227.4q4.0 0 4.0 4.0v10.0q0 4.0 -4.0 4.0h-227.4z" style="fill:var(--soft)"><title>E130 older KV cells in RAM: 101.2 tok/s</title></path>
+<text x="568.4" y="757.0" class="v" text-anchor="start">101.2</text>
+<text x="720.0" y="757.0" class="n" text-anchor="start">mean 105.2 · n=12 · accept 0.73</text>
+<text x="320.0" y="787.0" class="" text-anchor="end">E157 output head on two cards</text>
+<path d="M330.0 774.0h236.3q4.0 0 4.0 4.0v10.0q0 4.0 -4.0 4.0h-236.3z" style="fill:var(--c1)"><title>E157 output head on two cards: 105.1 tok/s</title></path>
+<text x="577.3" y="787.0" class="v" text-anchor="start">105.1</text>
+<text x="720.0" y="787.0" class="n" text-anchor="start">mean 110.1 · n=12 · accept 0.73</text>
+<text x="28.0" y="852.0" class="p" text-anchor="start">Q5_K_S, production weights, 24 and 25 December</text>
+<text x="28.0" y="870.0" class="n" text-anchor="start">Greedy, full suite. E365 was the peak but was never deployed; COMBO3 is what runs</text>
+<line x1="330.0" y1="882.0" x2="330.0" y2="972.0" class="a"/>
+<text x="330.0" y="987.0" class="t" text-anchor="middle">0</text>
+<line x1="375.7" y1="882.0" x2="375.7" y2="972.0" class="g"/>
+<text x="375.7" y="987.0" class="t" text-anchor="middle">20</text>
+<line x1="421.4" y1="882.0" x2="421.4" y2="972.0" class="g"/>
+<text x="421.4" y="987.0" class="t" text-anchor="middle">40</text>
+<line x1="467.1" y1="882.0" x2="467.1" y2="972.0" class="g"/>
+<text x="467.1" y="987.0" class="t" text-anchor="middle">60</text>
+<line x1="512.9" y1="882.0" x2="512.9" y2="972.0" class="g"/>
+<text x="512.9" y="987.0" class="t" text-anchor="middle">80</text>
+<line x1="558.6" y1="882.0" x2="558.6" y2="972.0" class="g"/>
+<text x="558.6" y="987.0" class="t" text-anchor="middle">100</text>
+<line x1="604.3" y1="882.0" x2="604.3" y2="972.0" class="g"/>
+<text x="604.3" y="987.0" class="t" text-anchor="middle">120</text>
+<line x1="650.0" y1="882.0" x2="650.0" y2="972.0" class="g"/>
+<text x="650.0" y="987.0" class="t" text-anchor="middle">140 tok/s</text>
+<text x="320.0" y="901.0" class="" text-anchor="end">E259 baseline of the day</text>
+<path d="M330.0 888.0h240.2q4.0 0 4.0 4.0v10.0q0 4.0 -4.0 4.0h-240.2z" style="fill:var(--soft)"><title>E259 baseline of the day: 106.8 tok/s</title></path>
+<text x="581.2" y="901.0" class="v" text-anchor="start">106.8</text>
+<text x="720.0" y="901.0" class="n" text-anchor="start">mean 106.8 · n=12 · accept 0.71</text>
+<text x="320.0" y="931.0" class="" text-anchor="end">E365 COMBO, not deployed</text>
+<path d="M330.0 918.0h267.0q4.0 0 4.0 4.0v10.0q0 4.0 -4.0 4.0h-267.0z" style="fill:var(--soft)"><title>E365 COMBO, not deployed: 118.6 tok/s</title></path>
+<text x="608.0" y="931.0" class="v" text-anchor="start">118.6</text>
+<text x="720.0" y="931.0" class="n" text-anchor="start">mean 116.6 · n=12 · accept 0.72</text>
+<text x="320.0" y="961.0" class="" text-anchor="end">E387 COMBO3, deployed</text>
+<path d="M330.0 948.0h257.1q4.0 0 4.0 4.0v10.0q0 4.0 -4.0 4.0h-257.1z" style="fill:var(--c1)"><title>E387 COMBO3, deployed: 114.2 tok/s</title></path>
+<text x="598.1" y="961.0" class="v" text-anchor="start">114.2</text>
+<text x="720.0" y="961.0" class="n" text-anchor="start">mean 113.0 · n=12 · accept 0.68</text>
+<text x="28.0" y="1016.0" class="t" text-anchor="start">Source: experiments.jsonl (suites full and quick), results_z0.jsonl. Accept = share of drafted tokens that were accepted.</text>
 </svg>

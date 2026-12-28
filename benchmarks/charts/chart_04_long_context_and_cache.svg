@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 921" width="1000" height="921" role="img" aria-label="Long prompts: 37K, 77K and 153K tokens">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 1043" width="1000" height="1043" role="img" aria-label="Long prompts: 37K, 77K and 153K tokens">
 <style>
 svg{--bg:#fff;--ink:#191919;--ink2:#666;--grid:#e7e7e7;--axis:#c2c2c2;--c1:#257de0;--c2:#f47230;--c3:#00b894;--c4:#f2a600;--c5:#ee7fac;--c6:#008a17;--soft:#9dc8f7;--good:#0aac23;--mute:#c2c2c2}
 @media(prefers-color-scheme:dark){svg{--bg:#191919;--ink:#efefef;--ink2:#9c9c9c;--grid:#303030;--axis:#474747;--c1:#338ced;--c2:#e76624;--c3:#00a888;--c4:#d28e05;--c5:#e24d8b;--c6:#0aac23;--soft:#1757ac;--mute:#5a5a5a}}
@@ -6,7 +6,7 @@ text{font-family:system-ui,-apple-system,"Segoe UI",Roboto,"DejaVu Sans",sans-se
 .h{font-size:21px;font-weight:650}.s,.n,.t{fill:var(--ink2)}.s{font-size:13px}.n{font-size:12px}.t{font-size:11px}
 .p{font-size:15px;font-weight:600}.v{font-weight:600}.g{stroke:var(--grid)}.a{stroke:var(--axis)}
 </style>
-<rect width="1000" height="921" style="fill:var(--bg)"/>
+<rect width="1000" height="1043" style="fill:var(--bg)"/>
 <text x="28.0" y="40.0" class="h" text-anchor="start">Long prompts: 37K, 77K and 153K tokens</text>
 <text x="28.0" y="60.0" class="s" text-anchor="start">Q5_K_S on 3x P102-100, greedy. Every point is a single run (n=1): read trends, not small gaps.</text>
 <text x="28.0" y="96.0" class="p" text-anchor="start">Original weights: decode, tok/s</text>
@@ -143,6 +143,32 @@ text{font-family:system-ui,-apple-system,"Segoe UI",Roboto,"DejaVu Sans",sans-se
 <text x="770.0" y="662.0" class="n" text-anchor="start">153K</text>
 <text x="28.0" y="814.0" class="p" text-anchor="start">Returning to a conversation after a side task</text>
 <text x="28.0" y="832.0" class="n" text-anchor="start">Seconds to read the prompt again, lower is better</text>
-<text x="28.0" y="862.0" class="n" text-anchor="start">Not measured yet. This panel fills in from data/conv_cache_test.json.</text>
-<text x="28.0" y="898.0" class="t" text-anchor="start">Source: experiments.jsonl, suite long, tests L32, L64 and L128 (37 351, 76 505 and 152 604 tokens); conv_cache_test.json.</text>
+<line x1="330.0" y1="844.0" x2="330.0" y2="964.0" class="a"/>
+<text x="330.0" y="979.0" class="t" text-anchor="middle">0</text>
+<line x1="410.0" y1="844.0" x2="410.0" y2="964.0" class="g"/>
+<text x="410.0" y="979.0" class="t" text-anchor="middle">20</text>
+<line x1="490.0" y1="844.0" x2="490.0" y2="964.0" class="g"/>
+<text x="490.0" y="979.0" class="t" text-anchor="middle">40</text>
+<line x1="570.0" y1="844.0" x2="570.0" y2="964.0" class="g"/>
+<text x="570.0" y="979.0" class="t" text-anchor="middle">60</text>
+<line x1="650.0" y1="844.0" x2="650.0" y2="964.0" class="g"/>
+<text x="650.0" y="979.0" class="t" text-anchor="middle">80 s</text>
+<text x="320.0" y="863.0" class="" text-anchor="end">6 281 tokens, current setting</text>
+<path d="M330.0 850.0h43.1q4.0 0 4.0 4.0v10.0q0 4.0 -4.0 4.0h-43.1z" style="fill:var(--soft)"><title>6 281 tokens, current setting: 11.77 s</title></path>
+<text x="384.1" y="863.0" class="v" text-anchor="start">11.77</text>
+<text x="720.0" y="863.0" class="n" text-anchor="start">0 tokens reused</text>
+<text x="320.0" y="893.0" class="" text-anchor="end">6 281 tokens, proposed setting</text>
+<path d="M330.0 880.0h1.3q1.3 0 1.3 1.3v15.5q0 1.3 -1.3 1.3h-1.3z" style="fill:var(--c1)"><title>6 281 tokens, proposed setting: 0.64 s</title></path>
+<text x="339.5" y="893.0" class="v" text-anchor="start">0.64</text>
+<text x="720.0" y="893.0" class="n" text-anchor="start">6 245 tokens reused</text>
+<text x="320.0" y="923.0" class="" text-anchor="end">44 447 tokens, current setting</text>
+<path d="M330.0 910.0h269.6q4.0 0 4.0 4.0v10.0q0 4.0 -4.0 4.0h-269.6z" style="fill:var(--soft)"><title>44 447 tokens, current setting: 68.39 s</title></path>
+<text x="610.6" y="923.0" class="v" text-anchor="start">68.39</text>
+<text x="720.0" y="923.0" class="n" text-anchor="start">0 tokens reused</text>
+<text x="320.0" y="953.0" class="" text-anchor="end">44 447 tokens, proposed setting</text>
+<path d="M330.0 940.0h1.8q1.8 0 1.8 1.8v14.4q0 1.8 -1.8 1.8h-1.8z" style="fill:var(--c1)"><title>44 447 tokens, proposed setting: 0.89 s</title></path>
+<text x="340.6" y="953.0" class="v" text-anchor="start">0.89</text>
+<text x="720.0" y="953.0" class="n" text-anchor="start">44 411 tokens reused</text>
+<text x="28.0" y="996.0" class="s" text-anchor="start">Not bit-exact: both answers after a cached return differed from the uncached ones.</text>
+<text x="28.0" y="1020.0" class="t" text-anchor="start">Source: experiments.jsonl, suite long, tests L32, L64 and L128 (37 351, 76 505 and 152 604 tokens); conv_cache_test.json.</text>
 </svg>

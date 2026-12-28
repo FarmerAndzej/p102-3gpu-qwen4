@@ -123,9 +123,9 @@ class Data:
 
 def chart_1(d):
     c = Svg('From stock engines to the current build on 3x P102-100', [
-        'Decode speed on four short prompts, tokens per second. Bars are medians; higher is better.',
+        'Decode speed on four short prompts, and prompt reading in one panel. Medians in tokens per second; higher is better.',
         'Compare bars only inside one panel: model file, weights, sampling and test suite differ between panels.'])
-    c.y = c.panel('Level 0 and today, measured in one session', 'Stock llama.cpp, stock Strata and COMBO3 on the same cards; greedy, quick suite')
+    c.y = c.panel('Level 0 and today, measured in one session', 'Same cards; greedy, quick suite. Whole setups: context length and draft heads differ')
     q5 = [a for a in ('Z0_L0', 'Z0_S0', 'Z0_R0_ORIG', 'Z0_R0') if a in d.z0]
     for quant, arms in (('Q5', q5), ('GSQ', [a for a in d.z0 if a not in q5])):
         ok = [d.z0[a] for a in arms if d.z0[a]['status'] == 'ok']
@@ -238,7 +238,7 @@ def chart_4(d):
         rows = sorted(d.cache['rows'], key=lambda r: (r['main_tokens'], r['setting'] != 'current'))
         most = max(r['prompt_ms'] for r in rows) / 1000
         c.bars([(f"{num(r['main_tokens'], 0)} tokens, {r['setting']} setting", r['prompt_ms'] / 1000, f"{num(r['reused'], 0)} tokens reused", 'soft' if r['setting'] == 'current' else 'c1') for r in rows], 's', next(t for t in (1, 4, 10, 20, 40, 80, 120, 200, 400) if t >= most), digits=2)
-        c.text(PAD, c.y + 8, 'Greedy answers were identical with both settings.' if d.cache['outputs_identical'] else 'Greedy answers differed between the settings.', 's')
+        c.text(PAD, c.y + 8, 'Greedy answers were identical with both settings.' if d.cache['outputs_identical'] else 'Not bit-exact: both answers after a cached return differed from the uncached ones.', 's')
         c.y += 12
     else:
         c.empty('Not measured yet. This panel fills in from data/conv_cache_test.json.')
