@@ -22,7 +22,7 @@ PAT = {
     'ip_lan': r'\b192\.168\.(?!0\.0/)\d+\.\d+\b',
     'sciezka_domowa': r'/home/(?!<USER>)[a-z][\w.-]*',
     'uuid_karty': r'\bGPU-[0-9a-f]{8}-[0-9a-f]{4}-',
-    'email_nietestowy': r'[\w.+-]+@(?!example\.|localhost|anthropic\.com|invalid)[\w-]+(\.[\w-]+)+',
+    'email_nietestowy': r'[\w.+-]+@(?!example\.|localhost|anthropic\.com|users\.noreply\.github\.com|invalid)[\w-]+(\.[\w-]+)+',
 }
 CRITICAL = {'bearer', 'tokeny_znane', 'klucz_prywatny', 'klucz_w_przypisaniu'}
 
